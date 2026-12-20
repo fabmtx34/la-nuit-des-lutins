@@ -106,7 +106,8 @@ Décision de l'utilisateur : publier la 1.4.0 en release GitHub, pour tester dep
 - Les joueurs qui ne sont pas sur le PC serveur reçoivent le pack depuis la release de la version installée : `https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v<version du plugin>/lutins.zip`. Le pack de la release est le même fichier que celui intégré au JAR, donc une seule empreinte SHA-1 sert aux deux.
 - Conséquence : chaque nouvelle version du plugin doit avoir sa release GitHub avec `lutins.zip`, sinon les autres PC ne reçoivent aucun pack.
 - L'ancien affichage de secours (pack 1.1.0, réglage `/lutins hud largeur hauteur échelle`) est supprimé : tout le monde a le tableau complet ancré en haut à droite.
-- Release : `Lutins-Paper-1.4.0.jar` et `lutins.zip`, tag `v1.4.0`.
+- Release publiée le 20 décembre 2026 : https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.0 (tag `v1.4.0`, commit `b9afe81`), avec `Lutins-Paper-1.4.0.jar` et `lutins.zip`. Les fichiers téléchargés depuis GitHub ont la même empreinte que ceux de `dist/` (pack SHA-1 `e74fd77adf935aa972a081a76d13f845ddeeb087`).
+- Le serveur de test a été redémarré avec ce JAR à 12:48.
 
 ## Construire et installer en local
 
@@ -132,7 +133,7 @@ Les erreurs `oshi` au démarrage du serveur (compteurs de performance Windows) n
 
 ## État au 20 décembre 2026
 
-- Version 1.4.0 installée sur le serveur de test le 20 décembre 2026 à 12:43, progression à T2 V4.
+- Version 1.4.0 (celle de la release) installée sur le serveur de test le 20 décembre 2026 à 12:48, progression à T2 V4.
 - Le 20 décembre 2026, à la demande de l'utilisateur, tout le travail (y compris les versions 1.2.x de ChatGPT restées non commitées) a été commité et poussé sur `main` (commit `b06c66d`). La release v1.4.0 a été publiée ensuite (voir la section 5).
 - À vérifier en jeu : la barre de PV au-dessus des lutins, les boutons Arrêter et Suspendre, le recul du boss, le rendu des glyphes `B` et `/`, et tous les comportements de la 1.4.0 (aucun n'a encore été vu en jeu).
 
