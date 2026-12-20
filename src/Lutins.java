@@ -138,12 +138,13 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     @EventHandler public void join(PlayerJoinEvent e){
         Player p=e.getPlayer();
-        if(useLegacyPack(p)){
-            p.addResourcePack(packId,"https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.1.0/lutins.zip",
-                HexFormat.of().parseHex("18237bfb2ddd3fbd131ef5c91c055131276d7917"),"Pack de Noël",true);
-        }else p.addResourcePack(packId,url,hash,"Accepte le pack pour voir les lutins de Noël.",true);
+        // Other PCs cannot reach the loopback address: they get the same pack from the GitHub release
+        // of this version. Both files are identical, so the embedded pack hash is valid for both.
+        String from=remote(p)?"https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v"
+            +getPluginMeta().getVersion()+"/lutins.zip":url;
+        p.addResourcePack(packId,from,hash,"Accepte le pack pour voir les lutins de Noël.",true);
     }
-    private boolean useLegacyPack(Player p){
+    private boolean remote(Player p){
         if(!url.startsWith("http://127.0.0.1:"))return false;
         var address=p.getAddress();
         return address==null || !(address.getAddress().isLoopbackAddress()
@@ -230,8 +231,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             int w=data.getOrDefault(hudWidth,PersistentDataType.INTEGER,426);
             int h=data.getOrDefault(hudHeight,PersistentDataType.INTEGER,240);
             if(w==0)continue;
-            if(useLegacyPack(p))p.sendActionBar(panels.computeIfAbsent(w*10000+h,k->panel(w,h,true,targets)));
-            else p.sendActionBar(panels.computeIfAbsent(-1,k->panel(426,240,false,targets)));
+            p.sendActionBar(panels.computeIfAbsent(-1,k->panel(426,240,false,targets)));
         }
     }
     private void configureHud(Player p,String[] args){
@@ -240,22 +240,12 @@ public final class Lutins extends JavaPlugin implements Listener {
             data.set(hudWidth,PersistentDataType.INTEGER,0);
             p.sendActionBar(Component.empty());return;
         }
-        if(args.length>1 && !useLegacyPack(p)){
+        if(args.length>1){
             p.sendMessage("Position automatique. /lutins hud pour afficher ou /lutins hud off pour masquer.");return;
         }
-        int w=426,h=240;
-        if(args.length==3 || args.length==4){
-            try{
-                int scale=args.length==4?Integer.parseInt(args[3]):1;
-                if(scale<1 || scale>32)throw new NumberFormatException();
-                w=Math.ceilDiv(Integer.parseInt(args[1]),scale);
-                h=Math.ceilDiv(Integer.parseInt(args[2]),scale);
-                if(w<320 || w>8192 || h<240 || h>8192)throw new NumberFormatException();
-            }catch(NumberFormatException e){p.sendMessage("Exemple : /lutins hud 1920 1080 4");return;}
-        }else if(args.length!=1){p.sendMessage("/lutins hud [largeur hauteur échelle] ou /lutins hud off");return;}
-        data.set(hudWidth,PersistentDataType.INTEGER,w);
-        data.set(hudHeight,PersistentDataType.INTEGER,h);
-        p.sendMessage(useLegacyPack(p)?"Tableau des lutins : "+w+" × "+h:"Tableau en haut à droite • position automatique");
+        data.set(hudWidth,PersistentDataType.INTEGER,426);
+        data.set(hudHeight,PersistentDataType.INTEGER,240);
+        p.sendMessage("Tableau en haut à droite • position automatique");
     }
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String label,String[] args){
         var choices=new ArrayList<String>();

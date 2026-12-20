@@ -17,8 +17,8 @@ Le serveur de test charge `plugins/Lutins-Paper-<version>.jar` et le plugin loca
 
 ## Décisions
 
-- Tout reste en local. Rien n'est publié sur GitHub tant que l'utilisateur ne le demande pas. La dernière version publique est toujours la 1.1.0 (`github.com/fabmtx34/la-nuit-des-lutins`).
-- Les joueurs n'installent aucun mod. Le serveur Paper envoie un pack de ressources à la connexion. Le PC hôte reçoit le pack local (adresse `127.0.0.1:8127`), les autres PC reçoivent le pack public 1.1.0.
+- Rien n'est publié sur GitHub sans demande explicite de l'utilisateur. Le 20 décembre 2026, il a demandé le push puis la release v1.4.0 (`github.com/fabmtx34/la-nuit-des-lutins`).
+- Les joueurs n'installent aucun mod. Le serveur Paper envoie un pack de ressources à la connexion. Le PC hôte reçoit le pack local (adresse `127.0.0.1:8127`), les autres PC reçoivent le pack de la release GitHub de la version installée.
 - Les vagues s'enchaînent en 5 tiers de 6 vagues. La 6e vague de chaque tier est une vague de boss.
 - Une vague est réussie quand les joueurs ont tué tous les lutins. Si la durée maximale du combat est atteinte, les lutins se retirent et la même vague recommence. Si les lutins disparaissent sans aucun mort, la vague recommence aussi.
 - Après la dernière vague du tier 5, elle se répète.
@@ -99,6 +99,15 @@ Hitbox : elles suivent l'attribut `SCALE` appliqué au zombie de base (0,6 × 1,
 - Menu `/lutins-admin` : les PV et dégâts des dix types sont sur la 5e ligne (les huit lutins puis le Chef), et le Père Noël sous le bouton « Lancer maintenant ». Chaque fiche indique le tier d'arrivée.
 - Fichiers de langue `assets/noel/lang` non mis à jour (ils ne servent pas aux noms affichés).
 
+### 5. Release publique v1.4.0
+
+Décision de l'utilisateur : publier la 1.4.0 en release GitHub, pour tester depuis un autre PC du réseau (et pour l'hôte du serveur des enfants).
+
+- Les joueurs qui ne sont pas sur le PC serveur reçoivent le pack depuis la release de la version installée : `https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v<version du plugin>/lutins.zip`. Le pack de la release est le même fichier que celui intégré au JAR, donc une seule empreinte SHA-1 sert aux deux.
+- Conséquence : chaque nouvelle version du plugin doit avoir sa release GitHub avec `lutins.zip`, sinon les autres PC ne reçoivent aucun pack.
+- L'ancien affichage de secours (pack 1.1.0, réglage `/lutins hud largeur hauteur échelle`) est supprimé : tout le monde a le tableau complet ancré en haut à droite.
+- Release : `Lutins-Paper-1.4.0.jar` et `lutins.zip`, tag `v1.4.0`.
+
 ## Construire et installer en local
 
 Depuis `D:\IA\Minecraft\la-nuit-des-lutins` :
@@ -124,7 +133,7 @@ Les erreurs `oshi` au démarrage du serveur (compteurs de performance Windows) n
 ## État au 20 décembre 2026
 
 - Version 1.4.0 installée sur le serveur de test le 20 décembre 2026 à 12:43, progression à T2 V4.
-- Rien n'est commité dans le dépôt Git local depuis la reprise.
+- Le 20 décembre 2026, à la demande de l'utilisateur, tout le travail (y compris les versions 1.2.x de ChatGPT restées non commitées) a été commité et poussé sur `main` (commit `b06c66d`). La release v1.4.0 a été publiée ensuite (voir la section 5).
 - À vérifier en jeu : la barre de PV au-dessus des lutins, les boutons Arrêter et Suspendre, le recul du boss, le rendu des glyphes `B` et `/`, et tous les comportements de la 1.4.0 (aucun n'a encore été vu en jeu).
 
 ## Décisions pour les nouveaux lutins (20 décembre 2026)
