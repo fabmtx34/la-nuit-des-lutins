@@ -43,6 +43,8 @@ public final class Lutins extends JavaPlugin implements Listener {
 
     @Override public void onEnable(){
         saveDefaultConfig();
+        hudWidth=new NamespacedKey(this,"hud_width");
+        hudHeight=new NamespacedKey(this,"hud_height");
         String name=getConfig().getString("monde","");
         world=name.isBlank()?Bukkit.getWorlds().getFirst():Bukkit.getWorld(name);
         if(world==null) throw new IllegalStateException("Monde absent : "+name);
@@ -62,6 +64,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         try(var in=Objects.requireNonNull(getResource("lutins.zip"))){zip=in.readAllBytes();}
         hash=MessageDigest.getInstance("SHA-1").digest(zip);
         url=getConfig().getString("url-pack","").trim();
+        if(url.equals("https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.0.0/lutins.zip"))
+            url="https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.1.0/lutins.zip";
         if(!url.isEmpty()){
             if(!url.startsWith("https://") && !url.startsWith("http://")) throw new IOException("URL invalide");
             URI.create(url).toURL();
@@ -94,7 +98,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         e.getPlayer().addResourcePack(packId,url,hash,"Accepte le pack pour voir les lutins de Noël.",true);
     }
     @EventHandler public void status(PlayerResourcePackStatusEvent e){
-        if(packId.equals(e.getID()))getLogger().info("Pack "+e.getPlayer().getName()+" : "+e.getStatus());
+        if(!packId.equals(e.getID()))return;
+        if(e.getStatus()==PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED)ready.add(e.getPlayer().getUniqueId());
+        getLogger().info("Pack "+e.getPlayer().getName()+" : "+e.getStatus());
     }
     private Role role(Entity e){
         if(!(e instanceof Zombie))return null;
@@ -114,11 +120,79 @@ public final class Lutins extends JavaPlugin implements Listener {
             .append(Component.text("   Coureurs "+a,RED)).append(Component.text("   Traqueurs "+b,GREEN))
             .append(Component.text("   Colosses "+c,LIGHT_PURPLE));
     }
+    private final Set<UUID> ready=new HashSet<>();
+    private NamespacedKey hudWidth, hudHeight;
+    @EventHandler public void quit(PlayerQuitEvent e){ready.remove(e.getPlayer().getUniqueId());}
+
+    // Each line starts and ends at the action bar centre. Font ascent sets its Y.
+    private Component shift(int n){
+        StringBuilder text=new StringBuilder();
+        for(int step=16;step>0;step/=2){
+            while(Math.abs(n)>=step){
+                int dx=Integer.signum(n)*step;
+                text.append((char)(0xe100+dx));
+                n-=dx;
+            }
+        }
+        return Component.text(text.toString()).font(net.kyori.adventure.key.Key.key("noel:shift"));
+    }
+    private static String number(int n){return n>999999?"99999+":Integer.toString(n);}
+    private static String row(String name,String appeared,String alive){
+        return String.format(Locale.ROOT,"%-8s %7s %6s",name,appeared,alive);
+    }
+    private Component panel(int width,int height){
+        int up=Math.clamp((height-240)/10,0,8)*10+166;
+        int x=width/2-96;
+        int total=0,living=0;
+        String[] lines={row("LUTIN","APPARUS","EN VIE"),"","","",""};
+        var colors=List.of(WHITE,RED,GREEN,LIGHT_PURPLE,GOLD);
+        for(var r:Role.values()){
+            int n=count(r,"apparus"),alive=n-count(r,"morts")-count(r,"disparus");
+            lines[r.ordinal()+1]=row(r.label.toUpperCase(Locale.ROOT),number(n),number(alive));
+            total+=n;living+=alive;
+        }
+        lines[4]=row("TOTAL",number(total),number(living));
+        var result=Component.text();
+        result.append(shift(x));
+        for(int i=0;i<lines.length;i++){
+            if(i>0)result.append(shift(-88));
+            result.append(Component.text(lines[i],colors.get(i))
+                .font(net.kyori.adventure.key.Key.key("noel:h"+(up-10*i))));
+        }
+        return result.append(shift(-x-88)).build();
+    }
     private void display(){
-        var text=summary();
-        for(var p:world.getPlayers())p.sendActionBar(text);
+        var panels=new HashMap<Integer,Component>();
+        for(var p:world.getPlayers()){
+            if(!ready.contains(p.getUniqueId()))continue;
+            var data=p.getPersistentDataContainer();
+            int w=data.getOrDefault(hudWidth,PersistentDataType.INTEGER,426);
+            int h=data.getOrDefault(hudHeight,PersistentDataType.INTEGER,240);
+            if(w>0)p.sendActionBar(panels.computeIfAbsent(w*10000+h,k->panel(w,h)));
+        }
+    }
+    private void configureHud(Player p,String[] args){
+        var data=p.getPersistentDataContainer();
+        if(args.length==2 && args[1].equalsIgnoreCase("off")){
+            data.set(hudWidth,PersistentDataType.INTEGER,0);
+            p.sendActionBar(Component.empty());return;
+        }
+        int w=426,h=240;
+        if(args.length==3 || args.length==4){
+            try{
+                int scale=args.length==4?Integer.parseInt(args[3]):1;
+                if(scale<1 || scale>32)throw new NumberFormatException();
+                w=Math.ceilDiv(Integer.parseInt(args[1]),scale);
+                h=Math.ceilDiv(Integer.parseInt(args[2]),scale);
+                if(w<320 || w>8192 || h<240 || h>8192)throw new NumberFormatException();
+            }catch(NumberFormatException e){p.sendMessage("Exemple : /lutins hud 1920 1080 4");return;}
+        }else if(args.length!=1){p.sendMessage("/lutins hud [largeur hauteur échelle] ou /lutins hud off");return;}
+        data.set(hudWidth,PersistentDataType.INTEGER,w);
+        data.set(hudHeight,PersistentDataType.INTEGER,h);
+        p.sendMessage("Tableau des lutins : "+w+" × "+h+" (réinitialiser avec /lutins hud).");
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
+        if(args.length>0 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p){configureHud(p,args);return true;}
         if(args.length>0 && args[0].equalsIgnoreCase("test") && sender.hasPermission("lutins.test")){
             if(world.getDifficulty()==Difficulty.PEACEFUL){sender.sendMessage("Le mode paisible bloque les lutins.");return true;}
             if(sender instanceof Player p && p.getWorld()==world){

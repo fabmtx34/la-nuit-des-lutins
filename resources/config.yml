@@ -4,7 +4,7 @@ monde: ''
 adresse: '127.0.0.1'
 port: 8127
 # URL directe du ZIP si hébergé ailleurs. Désactive le mini-serveur HTTP.
-url-pack: 'https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.0.0/lutins.zip'
+url-pack: 'https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.1.0/lutins.zip'
 # Fréquence en secondes, effectif par joueur et maximum à proximité
 intervalle: 30
 groupe: 3
