@@ -119,6 +119,16 @@ Demandes de l'utilisateur : le tableau ne montrait que les trois premiers lutins
 - Menu `/lutins-admin` : bouton « Aperçu des lutins » (case 47), affiché seulement en mode créatif. Il fait apparaître les dix lutins en ligne à 7 blocs devant le joueur, tournés vers lui, immobiles, invulnérables, non comptés dans les statistiques, retirés après 60 s.
 - `/lutins test` accepte maintenant les administrateurs de la liste `administrateurs` de la configuration, comme le menu (avant : opérateurs seulement, et la liste des opérateurs du serveur de test est vide).
 
+### 7. Licences et mention de l'IA
+
+Décision de l'utilisateur (20 décembre 2026) : code réutilisable et modifiable par tous, usage commercial interdit, et mention que le projet est généré par IA.
+
+- Code (`src/`, `tests/`, `tools/`, `resources/`, scripts, shaders) : PolyForm Noncommercial 1.0.0, texte officiel dans `LICENSE-CODE.md`.
+- Skins, textures, modèles, police (`assets/noel/`, `pack.mcmeta`) : CC BY-NC-SA 4.0, texte officiel dans `LICENSE-ASSETS.txt`.
+- `LICENSE.md` résume les deux licences, porte la ligne `Required Notice: Copyright 2026 fabmtx34` et la mention de création assistée par IA (ChatGPT et Codex, puis Claude). Le README renvoie vers ce fichier.
+- Ces licences interdisent l'usage commercial : le projet n'est donc pas « open source » au sens de l'OSI, mais « source disponible ».
+- Les releases v1.4.0 et v1.4.1 ont été publiées avant l'ajout des licences et n'en contiennent pas de copie.
+
 ## Construire et installer en local
 
 Depuis `D:\IA\Minecraft\la-nuit-des-lutins` :

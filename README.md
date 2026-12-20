@@ -68,3 +68,9 @@ javac -d .build/tests src/WaveClock.java src/Progression.java tests/ClockTest.ja
 java -ea -cp .build/tests noel.ClockTest
 java -ea -cp .build/tests noel.ProgressionTest
 ```
+
+## Licence et création par IA
+
+Le code est sous licence PolyForm Noncommercial 1.0.0, les skins, textures et la police sous CC BY-NC-SA 4.0 : usage, modification et partage libres, usage commercial interdit. Détails dans [LICENSE.md](LICENSE.md).
+
+Ce projet a été créé avec l'aide d'assistants d'IA (ChatGPT, Codex, puis Claude), sous la direction de l'auteur. Le code, les skins et le pack ont été en grande partie générés par ces outils.
