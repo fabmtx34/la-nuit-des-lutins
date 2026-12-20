@@ -18,12 +18,14 @@ out vec2 texCoord0;
 out vec4 vertexColor;
 
 #ifdef IS_GUI
-// Only the five custom HUD tints and their explicit shadow use this anchor.
+// Only the nine custom HUD tints and their explicit shadow use this anchor.
 bool lutinsInk(vec3 rgb) {
     ivec3 c = ivec3(round(rgb * 255.0));
     int tag = c.r * 65536 + c.g * 256 + c.b;
     return tag == 0xfff9e7 || tag == 0xff6564 || tag == 0x62ee8a ||
-           tag == 0xdd86fe || tag == 0xffc14b || tag == 0x181327;
+           tag == 0xdd86fe || tag == 0xffc14b || tag == 0x7fd3fe ||
+           tag == 0xc1bfd2 || tag == 0xff9b3d || tag == 0xfff25c ||
+           tag == 0x181327;
 }
 #endif
 

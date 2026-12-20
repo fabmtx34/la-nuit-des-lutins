@@ -1,0 +1,19 @@
+{
+    "providers": [
+        {
+            "type": "bitmap",
+            "file": "noel:font/mini.png",
+            "height": 248,
+            "ascent": 66,
+            "chars": [
+                "DGH:ACEILNOPRSTUVQ+0123456789B/FM"
+            ]
+        },
+        {
+            "advances": {
+                " ": 4
+            },
+            "type": "space"
+        }
+    ]
+}

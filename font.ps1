@@ -6,7 +6,7 @@ $rows=[ordered]@{
  R='65655'; S='34216'; T='72222'; U='55557'; V='55552'; Q='75573'; '+'='02720'
  '0'='75557'; '1'='26227'; '2'='71647'; '3'='71217'; '4'='55711'; '5'='74617'
  '6'='34757'; '7'='71122'; '8'='75757'; '9'='75716'
- B='65656'; '/'='11244'
+ B='65656'; '/'='11244'; F='74644'; M='57555'
 }
 $base="$PSScriptRoot/assets/noel"
 $chars=$rows.Keys -join ''
@@ -27,7 +27,7 @@ $bmp.Dispose()
 $space=[ordered]@{' '=4}
 foreach($i in -16,-8,-4,-2,-1,1,2,4,8,16){$space[[string][char](0xe100+$i)]=$i}
 @{providers=@(@{type='space';advances=$space})} | ConvertTo-Json -Depth 6 | Set-Content "$base/font/shift.json"
-for($up=106;$up -le 246;$up+=10){
+for($up=46;$up -le 246;$up+=10){
     $provider=[ordered]@{type='bitmap';file='noel:font/mini.png';height=248;ascent=$up;chars=@($chars)}
     @{providers=@($provider;@{type='space';advances=@{' '=4}})} | ConvertTo-Json -Depth 6 | Set-Content "$base/font/h$up.json"
 }

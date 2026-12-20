@@ -109,6 +109,16 @@ Décision de l'utilisateur : publier la 1.4.0 en release GitHub, pour tester dep
 - Release publiée le 20 décembre 2026 : https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.0 (tag `v1.4.0`, commit `b9afe81`), avec `Lutins-Paper-1.4.0.jar` et `lutins.zip`. Les fichiers téléchargés depuis GitHub ont la même empreinte que ceux de `dist/` (pack SHA-1 `e74fd77adf935aa972a081a76d13f845ddeeb087`).
 - Le serveur de test a été redémarré avec ce JAR à 12:48.
 
+### 6. Tableau par vague, aperçu en créatif, test pour les administrateurs (version 1.4.1)
+
+Demandes de l'utilisateur : le tableau ne montrait que les trois premiers lutins ; il ne veut plus le nombre d'apparus, seulement les lutins en vie et morts de la vague en cours ; il veut voir à quoi ressemblent les lutins depuis le menu admin en mode créatif ; `/lutins test` ne marchait pas pour lui.
+
+- Tableau : colonnes « EN VIE » et « MORTS » de la vague en cours (les compteurs repartent à zéro au début de chaque vague ; pendant le répit, le tableau garde le bilan de la dernière vague). Lignes affichées : les types arrivés au tier en cours, le boss pendant une vague de boss, et tout type présent dans la vague (par exemple les Coureurs appelés par le Père Noël). Au maximum 13 lignes.
+- Le tableau a désormais une ligne par police `noel:h46` à `noel:h166` (polices `h46` à `h96` ajoutées), deux nouveaux glyphes `F` et `M`, et quatre nouvelles couleurs autorisées par le shader de texte : glace `0x7fd3fe`, voleur `0xc1bfd2`, démolisseur `0xff9b3d`, artificier `0xfff25c`. Le Bonhomme est en blanc, le Chef en violet, le Père Noël en rouge.
+- `font.ps1` reste la description de la police, mais les fichiers ont été générés avec un script Python équivalent : Windows PowerShell 5.1 réécrit mal `shift.json`.
+- Menu `/lutins-admin` : bouton « Aperçu des lutins » (case 47), affiché seulement en mode créatif. Il fait apparaître les dix lutins en ligne à 7 blocs devant le joueur, tournés vers lui, immobiles, invulnérables, non comptés dans les statistiques, retirés après 60 s.
+- `/lutins test` accepte maintenant les administrateurs de la liste `administrateurs` de la configuration, comme le menu (avant : opérateurs seulement, et la liste des opérateurs du serveur de test est vide).
+
 ## Construire et installer en local
 
 Depuis `D:\IA\Minecraft\la-nuit-des-lutins` :
