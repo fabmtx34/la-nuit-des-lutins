@@ -33,6 +33,11 @@ final class Progression {
     static final int[] FROM={1,1,2,2,3,3,4,4}, WEIGHT={30,40,15,12,10,8,8,8};
 
     /** Elf type for a random value in [0,1), among the types unlocked in this tier. */
+    /** First tier of a wave type, or a tier after the last one for an unknown id. */
+    static int from(String id){
+        for(int i=0;i<TYPES.length;i++)if(TYPES[i].equals(id))return FROM[i];
+        return TIERS+1;
+    }
     static String pick(int tier,double random){
         int total=0;
         for(int i=0;i<TYPES.length;i++)if(FROM[i]<=tier)total+=WEIGHT[i];

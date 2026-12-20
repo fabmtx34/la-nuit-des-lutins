@@ -1,10 +1,10 @@
-# La Nuit des Lutins · 1.4.0
+# La Nuit des Lutins · 1.4.1
 
 Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : ils rejoignent avec Minecraft Java 26.2 et acceptent le pack de ressources proposé à la connexion.
 
 ## Installation
 
-Télécharger `Lutins-Paper-1.4.0.jar` depuis la [release v1.4.0](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.0), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
+Télécharger `Lutins-Paper-1.4.1.jar` depuis la [release v1.4.1](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.1), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
 
 ## Progression des vagues
 
@@ -33,6 +33,8 @@ Les vagues s’enchaînent en 5 tiers de 6 vagues. Le nombre de lutins augmente 
 
 Les lutins ne se blessent jamais entre eux. Chaque lutin a une barre de PV au-dessus de la tête.
 
+Le tableau en haut à droite donne, pour la vague en cours, les lutins en vie et les lutins tués de chaque type. Il liste les types du tier en cours, le boss pendant une vague de boss, et tout type présent dans la vague. Pendant le répit, il garde le bilan de la dernière vague.
+
 Une vague est réussie quand les joueurs ont tué tous les lutins. Si le temps de combat s’écoule, les lutins se retirent et la même vague recommence. Après la dernière vague du tier 5, celle-ci se répète. La progression et le record sont communs à tout le serveur et conservés au redémarrage.
 
 ## Réglages en jeu
@@ -40,6 +42,7 @@ Une vague est réussie quand les joueurs ont tué tous les lutins. Si le temps d
 Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté à la liste `administrateurs` du fichier `plugins/Lutins/config.yml` peut ouvrir `/lutins-admin` (ou `/lutins admin`). Les changements sont enregistrés pour le serveur dès le clic.
 
 - **Progression** : vague précédente ou suivante, tier précédent ou suivant. On peut revenir en arrière librement, mais jamais au-delà du record, c’est-à-dire de la vague la plus avancée déjà atteinte. Le changement se fait pendant le répit.
+- **Aperçu des lutins** (visible en mode créatif) : fait apparaître les dix lutins devant soi, immobiles et invulnérables, pendant 60 secondes. Ils ne comptent pas dans les statistiques.
 - **Arrêter** rappelle les lutins (la vague sera rejouée). **Suspendre** fige le décompte et les lutins sur place.
 - **Répit** entre deux vagues : 15 à 900 s, 120 s au départ.
 - **Durée maximale du combat** : 30 à 300 s, 90 s au départ.

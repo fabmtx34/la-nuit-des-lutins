@@ -168,7 +168,9 @@ public final class Lutins extends JavaPlugin implements Listener {
     private int count(Role r,String type){return stats.getInt(r.id+"."+type);}
     private Component summary(){
         int a=count(Role.COUREUR,"apparus"),b=count(Role.TRAQUEUR,"apparus"),c=count(Role.COLOSSE,"apparus");
-        return Component.text("Lutins apparus : "+(a+b+c),GOLD)
+        int all=0;
+        for(var r:Role.values())all+=count(r,"apparus");
+        return Component.text("Lutins apparus : "+all,GOLD)
             .append(Component.text("   Coureurs "+a,RED)).append(Component.text("   Traqueurs "+b,GREEN))
             .append(Component.text("   Colosses "+c,LIGHT_PURPLE));
     }
@@ -189,49 +191,83 @@ public final class Lutins extends JavaPlugin implements Listener {
         return Component.text(text.toString()).font(net.kyori.adventure.key.Key.key("noel:shift"));
     }
     private static String number(int n){return n>999999?"99999+":Integer.toString(n);}
-    private static String row(String name,String appeared,String alive){
-        return String.format(Locale.ROOT,"%-8s %7s %6s",name,appeared,alive);
+    private static String row(String name,String alive,String dead){
+        return String.format(Locale.ROOT,"%-11s%6s %5s",name,alive,dead);
     }
-    private Component panel(int width,int height,boolean legacy,boolean targets){
-        int up=Math.clamp((height-240)/10,0,8)*10+166;
-        int x=width/2-100;
-        int total=0,living=0;
-        // The public 1.1.0 pack lacks the glyphs of the last two lines.
-        String[] lines=new String[legacy?5:7];
-        lines[0]=row(legacy?clock.countdown(targets,true):"LUTIN","APPARUS","EN VIE");
-        if(!legacy){
-            lines[5]=clock.countdown(targets,false);
-            lines[6]=String.format(Locale.ROOT,"%-17s%6s","T"+progression.tier()+" VAGUE "+progression.wave()+"/"+Progression.WAVES,
-                progression.boss()?"BOSS":"");
-        }
-        boolean urgent=clock.enabled && !clock.active() && targets && clock.remaining()<=10;
-        int[] colors={0xfff9e7,0xff6564,0x62ee8a,0xdd86fe,0xffc14b,urgent?0xff6564:0xfff9e7,progression.boss()?0xff6564:0xffc14b};
+    private static String hudName(Role r){
+        return switch(r){
+            case GLACE -> "GLACE";
+            case DEMOLISSEUR -> "DEMOLISSEUR";
+            case BONHOMME -> "BONHOMME";
+            case CHEF -> "CHEF";
+            case PERENOEL -> "PERE NOEL";
+            default -> r.label.toUpperCase(Locale.ROOT);
+        };
+    }
+    /** Panel tints. Each one is listed in the text shader, which anchors only these colours. */
+    private static int hudColor(Role r){
+        return switch(r){
+            case COUREUR,PERENOEL -> 0xff6564;
+            case TRAQUEUR -> 0x62ee8a;
+            case COLOSSE,CHEF -> 0xdd86fe;
+            case GLACE -> 0x7fd3fe;
+            case ARTIFICIER -> 0xfff25c;
+            case VOLEUR -> 0xc1bfd2;
+            case DEMOLISSEUR -> 0xff9b3d;
+            case BONHOMME -> 0xfff9e7;
+        };
+    }
+    /** Elves of the current wave still alive, by type. */
+    private int alive(Role r){
+        int n=0;
+        for(var id:members)if(memberRole.get(id)==r)n++;
+        return n;
+    }
+    /**
+     * Top-right panel: elves alive and killed in the current wave, by type. The types shown are those
+     * of the current tier, the boss of a boss wave, and any type with elves in the wave.
+     */
+    private Component panel(boolean targets){
+        var lines=new ArrayList<String>();
+        var colors=new ArrayList<Integer>();
+        lines.add(row("LUTIN","EN VIE","MORTS"));colors.add(0xfff9e7);
+        int living=0,killed=0;
         for(var r:Role.values()){
-            int n=count(r,"apparus"),alive=n-count(r,"morts")-count(r,"disparus");
-            if(Role.HUD.contains(r))lines[r.ordinal()+1]=row(r.label.toUpperCase(Locale.ROOT),number(n),number(alive));
-            total+=n;living+=alive;
+            int alive=alive(r),dead=waveDead.getOrDefault(r,0);
+            boolean expected=r.boss()?progression.boss() && r.id.equals(progression.bossType())
+                :Progression.from(r.id)<=progression.tier();
+            if(!expected && alive==0 && dead==0)continue;
+            lines.add(row(hudName(r),number(alive),number(dead)));colors.add(hudColor(r));
+            living+=alive;killed+=dead;
         }
-        lines[4]=row("TOTAL",number(total),number(living));
+        lines.add(row("TOTAL",number(living),number(killed)));colors.add(0xfff9e7);
+        boolean urgent=clock.enabled && !clock.active() && targets && clock.remaining()<=10;
+        lines.add(clock.countdown(targets,false));colors.add(urgent?0xff6564:0xfff9e7);
+        lines.add(String.format(Locale.ROOT,"%-17s%6s","T"+progression.tier()+" VAGUE "+progression.wave()+"/"+Progression.WAVES,
+            progression.boss()?"BOSS":""));
+        colors.add(progression.boss()?0xff6564:0xffc14b);
+        // One font per line, 10 pixels apart: noel:h166 is the top line, noel:h46 the 13th.
+        int x=426/2-100;
         var result=Component.text();
         result.append(shift(x));
-        for(int i=0;i<lines.length;i++){
+        for(int i=0;i<lines.size();i++){
             if(i>0)result.append(shift(-92));
-            result.append(Component.text(lines[i],net.kyori.adventure.text.format.TextColor.color(colors[i]))
+            result.append(Component.text(lines.get(i),net.kyori.adventure.text.format.TextColor.color(colors.get(i)))
                 .shadowColor(net.kyori.adventure.text.format.ShadowColor.shadowColor(0xff181327))
-                .font(net.kyori.adventure.key.Key.key("noel:h"+(up-10*i))));
+                .font(net.kyori.adventure.key.Key.key("noel:h"+(166-10*i))));
         }
         return result.append(shift(-x-92)).build();
     }
     private void display(){
-        var panels=new HashMap<Integer,Component>();
+        Component panel=null;
         boolean targets=canSpawn() && world.getPlayers().stream().anyMatch(this::eligible);
         for(var p:world.getPlayers()){
             if(!ready.contains(p.getUniqueId()))continue;
             var data=p.getPersistentDataContainer();
             int w=data.getOrDefault(hudWidth,PersistentDataType.INTEGER,426);
-            int h=data.getOrDefault(hudHeight,PersistentDataType.INTEGER,240);
             if(w==0)continue;
-            p.sendActionBar(panels.computeIfAbsent(-1,k->panel(426,240,false,targets)));
+            if(panel==null)panel=panel(targets);
+            p.sendActionBar(panel);
         }
     }
     private void configureHud(Player p,String[] args){
@@ -253,7 +289,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(args.length==1 && sender instanceof Player p){
             choices.add("hud");
             if(admin(p))choices.add("admin");
-            if(p.hasPermission("lutins.test"))choices.add("test");
+            if(tester(p))choices.add("test");
         }else if(args.length==2 && args[0].equalsIgnoreCase("hud"))choices.add("off");
         if(args.length>0)choices.removeIf(choice->!choice.startsWith(args[args.length-1].toLowerCase(Locale.ROOT)));
         return choices;
@@ -264,7 +300,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             return true;
         }
         if(args.length>0 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p){configureHud(p,args);return true;}
-        if(args.length>0 && args[0].equalsIgnoreCase("test") && sender.hasPermission("lutins.test")){
+        if(args.length>0 && args[0].equalsIgnoreCase("test") && tester(sender)){
             if(world.getDifficulty()==Difficulty.PEACEFUL){sender.sendMessage("Le mode paisible bloque les lutins.");return true;}
             if(sender instanceof Player p && p.getWorld()==world){
                 for(var r:Role.REGULAR)spawnNear(p,r,null,false);
@@ -308,9 +344,9 @@ public final class Lutins extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled=true,priority=EventPriority.MONITOR)
     public void death(EntityDeathEvent e){
         var r=role(e.getEntity());
-        if(r==null)return;
+        if(r==null || preview(e.getEntity()))return;
         change(r,"morts");
-        if(members.remove(e.getEntity().getUniqueId()))waveKilled++;
+        if(members.remove(e.getEntity().getUniqueId())){waveKilled++;waveDead.merge(r,1,Integer::sum);}
         forget(e.getEntity(),true,e);
         if(e.getEntity().getUniqueId().equals(boss)){
             clearBoss();
@@ -320,7 +356,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     @EventHandler public void removed(EntityRemoveEvent e){
         var r=role(e.getEntity());
         var cause=e.getCause();
-        if(r==null || cause==EntityRemoveEvent.Cause.UNLOAD || cause==EntityRemoveEvent.Cause.DEATH)return;
+        if(r==null || preview(e.getEntity()) || cause==EntityRemoveEvent.Cause.UNLOAD || cause==EntityRemoveEvent.Cause.DEATH)return;
         change(r,"disparus");
         forget(e.getEntity(),false,null);
         // A wave member that vanishes without dying is recorded with its cause.
@@ -456,7 +492,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             m.getPersistentDataContainer().set(waveKey,PersistentDataType.STRING,auto?"auto":"manual");
         });
         if(!z.isValid())return false;
-        if(auto)members.add(z.getUniqueId());
+        if(auto){members.add(z.getUniqueId());memberRole.put(z.getUniqueId(),r);}
         if(auto && r.boss())boss=z.getUniqueId();
         track(z,r);
         change(r,"apparus");
@@ -635,6 +671,9 @@ public final class Lutins extends JavaPlugin implements Listener {
     private WaveClock clock;
     private NamespacedKey waveKey;
     private final Set<UUID> members=new HashSet<>();
+    /** Type of each elf of the current wave, and the wave's kills by type, for the panel. */
+    private final Map<UUID,Role> memberRole=new HashMap<>();
+    private final EnumMap<Role,Integer> waveDead=new EnumMap<>(Role.class);
     // Current wave report, written to the console when the wave ends.
     private String waveName="";
     private int wave,waveSize,waveKilled;
@@ -766,6 +805,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(groups.size()>=size)break;
         }
         var centers=new HashMap<UUID,Location>();
+        memberRole.clear();waveDead.clear();
         // The boss comes first, its escort gathers around it.
         if(progression.boss()){
             Player p=groups.getFirst();
@@ -800,6 +840,10 @@ public final class Lutins extends JavaPlugin implements Listener {
             +(boss!=null?(progression.tier()==Progression.TIERS?" Le Père Noël corrompu arrive !":" Le Chef des lutins mène l'attaque !"):""));
     }
 
+    /** /lutins test: operators, and the administrators listed in the configuration. */
+    private boolean tester(CommandSender s){
+        return s.hasPermission("lutins.test") || s instanceof Player p && admin(p);
+    }
     private boolean admin(Player p){
         return p.hasPermission("lutins.admin") || getConfig().getStringList("administrateurs").contains(p.getUniqueId().toString());
     }
@@ -816,6 +860,46 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(clock.active())return "Combat • "+members.size()+" restant(s) • "+clock.remaining()+" s max";
         if(!canSpawn() || world.getPlayers().stream().noneMatch(this::eligible))return "En attente de joueurs en survie";
         return "Prochaine vague dans "+clock.remaining()+" s";
+    }
+    private boolean preview(Entity e){
+        return "apercu".equals(e.getPersistentDataContainer().get(waveKey,PersistentDataType.STRING));
+    }
+    /** A free spot for an elf near a position: two passable blocks above a solid one. */
+    private Location ground(Location around){
+        var column=around.getBlock();
+        for(int dy=3;dy>=-4;dy--){
+            var feet=column.getRelative(0,dy,0);
+            if(feet.isPassable() && feet.getRelative(0,1,0).isPassable() && feet.getRelative(0,-1,0).getType().isSolid())
+                return feet.getLocation().add(.5,0,.5);
+        }
+        return null;
+    }
+    /**
+     * Creative preview from the admin menu: the ten elves in a row in front of the player, frozen and
+     * invulnerable. They are not counted in the statistics and disappear after 60 seconds.
+     */
+    private int preview(Player p){
+        var dir=p.getLocation().getDirection().setY(0);
+        if(dir.lengthSquared()<1e-4)dir=new org.bukkit.util.Vector(0,0,1);
+        dir.normalize();
+        var side=new org.bukkit.util.Vector(-dir.getZ(),0,dir.getX());
+        var roles=Role.values();
+        int shown=0;
+        for(int i=0;i<roles.length;i++){
+            Role r=roles[i];
+            var spot=ground(p.getLocation().add(dir.clone().multiply(7)).add(side.clone().multiply((i-(roles.length-1)/2.0)*2.4)));
+            if(spot==null)continue;
+            spot.setDirection(p.getLocation().toVector().subtract(spot.toVector()));
+            Mob m=world.spawn(spot,r.type,CreatureSpawnEvent.SpawnReason.CUSTOM,false,e->{
+                dress(e,r);
+                e.getPersistentDataContainer().set(waveKey,PersistentDataType.STRING,"apercu");
+                e.setAware(false);e.setInvulnerable(true);e.setPersistent(false);e.setSilent(true);
+            });
+            if(!m.isValid())continue;
+            shown++;
+            Bukkit.getScheduler().runTaskLater(this,()->{if(m.isValid())m.remove();},20*60);
+        }
+        return shown;
     }
     /** Menu slots of the elf settings: the eight wave types on row 5, the Chef next to them, the final boss below. */
     private static final Map<Integer,Role> ROLE_SLOTS=new LinkedHashMap<>();
@@ -867,8 +951,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         void role(int slot,Material icon,Role r){
             double f=progression.multiplier();
             int step=r.boss()?10:2;
-            int from=Progression.TYPES.length;
-            for(int i=0;i<Progression.TYPES.length;i++)if(Progression.TYPES[i].equals(r.id))from=Progression.FROM[i];
+            int from=Progression.from(r.id);
             String when=r==Role.CHEF?"Boss des tiers 1 à 4":r==Role.PERENOEL?"Boss final du tier 5":"Apparaît à partir du tier "+from;
             button(slot,icon,r.label+(r.boss()?" (boss)":""),when,
                 "PV : "+decimal(baseHp(r))+" de base → "+decimal(baseHp(r)*f)+" en T"+progression.tier(),
@@ -877,8 +960,12 @@ public final class Lutins extends JavaPlugin implements Listener {
                 "Maj + clic gauche / droit : dégâts + / − 1",
                 "S'applique aux prochains lutins");
         }
-        void render(){
+        void render(Player viewer){
             status();
+            if(viewer.getGameMode()==GameMode.CREATIVE)button(47,Material.ARMOR_STAND,"Aperçu des lutins",
+                "Fait apparaître les dix lutins devant toi","Immobiles et invulnérables, ils disparaissent après 60 s",
+                "Ils ne comptent pas dans les statistiques","Visible en mode créatif seulement");
+            else inv.setItem(47,null);
             progressionRow();
             controls(22,Material.CLOCK,"Répit • "+clock.rest+" s","15 à 900 s entre deux vagues",15);
             controls(31,Material.IRON_SWORD,"Combat • "+clock.duration+" s max","30 à 300 s avant le rappel des lutins",15);
@@ -903,7 +990,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             return;
         }
         if(!admin(p)){p.sendMessage("Accès réservé aux administrateurs des vagues.");return;}
-        var menu=new AdminMenu();menu.render();p.openInventory(menu.inv);
+        var menu=new AdminMenu();menu.render(p);p.openInventory(menu.inv);
     }
     @EventHandler public void drag(org.bukkit.event.inventory.InventoryDragEvent e){
         if(e.getView().getTopInventory().getHolder() instanceof AdminMenu)e.setCancelled(true);
@@ -937,6 +1024,13 @@ public final class Lutins extends JavaPlugin implements Listener {
                 clock.enabled=!clock.enabled;
                 freeze(!clock.enabled);
                 announce(clock.enabled?"Les vagues reprennent.":"Vagues en pause. Les lutins sont figés.");
+            }
+            case 47 -> {
+                if(p.getGameMode()!=GameMode.CREATIVE)return;
+                int shown=preview(p);
+                p.sendMessage(Component.text(shown+" lutin(s) en aperçu devant toi pendant 60 s.",GOLD));
+                Bukkit.getScheduler().runTask(this,()->{if(p.getOpenInventory().getTopInventory()==menu.inv)p.closeInventory();});
+                return;
             }
             case 49 -> {
                 if(!clock.enabled || clock.active()){p.sendMessage("Attends le répit, reprends ou relance les vagues.");return;}
@@ -975,7 +1069,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
         if(save)persist();
         for(var viewer:Bukkit.getOnlinePlayers())
-            if(viewer.getOpenInventory().getTopInventory().getHolder() instanceof AdminMenu opened)opened.render();
+            if(viewer.getOpenInventory().getTopInventory().getHolder() instanceof AdminMenu opened)opened.render(viewer);
         p.playSound(p.getLocation(),Sound.UI_BUTTON_CLICK,.6f,1.2f);
     }
 }
