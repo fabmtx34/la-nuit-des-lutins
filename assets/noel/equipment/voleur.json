@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "noel:voleur"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "noel:voleur"
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 name: Lutins
-version: 1.1.0
+version: 1.4.0
 main: noel.Lutins
 api-version: '26.2'
 description: La Nuit des Lutins pour Paper
@@ -7,6 +7,11 @@ commands:
   lutins:
     description: Statistiques des lutins ou essai administrateur
     usage: /lutins
+  lutins-admin:
+    description: Menu d'administration des vagues et des lutins
+    usage: /lutins-admin
 permissions:
+  lutins.admin:
+    default: op
   lutins.test:
     default: op

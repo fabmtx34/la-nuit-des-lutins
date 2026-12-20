@@ -4,8 +4,17 @@ monde: ''
 adresse: '127.0.0.1'
 port: 8127
 # URL directe du ZIP si hébergé ailleurs. Désactive le mini-serveur HTTP.
-url-pack: 'https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.1.0/lutins.zip'
-# Fréquence en secondes, effectif par joueur et maximum à proximité
-intervalle: 30
-groupe: 3
-limite: 12
+url-pack: ''
+# Répit en secondes après chaque vague, et durée maximale d'un combat.
+# L'effectif dépend du tier et de la vague (progression enregistrée avec les statistiques).
+intervalle: 120
+duree-max: 90
+vagues-actives: true
+# UUID supplémentaires autorisés à ouvrir /lutins admin
+administrateurs: []
+# PV et dégâts de base, modifiables avec /lutins-admin. Multipliés par 1,25 à chaque tier.
+# Exemple :
+# lutins:
+#   coureur: {pv: 14, degats: 3}
+#   chef: {pv: 120, degats: 8}
+# Types : coureur, traqueur, colosse, glace, artificier, voleur, demolisseur, bonhomme, chef, perenoel

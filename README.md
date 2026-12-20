@@ -1,48 +1,63 @@
-# La Nuit des Lutins
+# La Nuit des Lutins · Essai local 1.4.0
 
-Plugin pour **Paper 26.2 et Java 25**. Les joueurs lancent Minecraft Java 26.2 classique et acceptent le pack de ressources proposé à la connexion. Seul l’administrateur installe le plugin.
+Cette version de travail pour Paper 26.2 et Java 25 reste sur le PC hôte. La dernière version publiée sur GitHub reste la 1.1.0.
 
-## Installation sur le serveur
+## Progression des vagues
 
-1. Vérifier la version de Paper dans la console avec `version`. Arrêter le serveur avec `stop` et sauvegarder le monde. Privilégier une carte dédiée à Noël.
-2. Télécharger [Lutins-Paper-1.1.0.jar](https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.1.0/Lutins-Paper-1.1.0.jar) dans les fichiers de la [publication](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.1.0). Le ZIP du code source ne contient pas le plugin compilé.
-3. Placer le JAR dans `plugins/` puis relancer le serveur avec le script habituel. Le plugin cible le premier monde chargé. Pour en choisir un autre, modifier `monde` dans `plugins/Lutins/config.yml` avant la première partie puis redémarrer.
-4. Vérifier la ligne « Lutins actifs » et l’adresse du pack dans la console. L’adresse doit fonctionner depuis les PC des joueurs. Le pack est obligatoire pour toutes les connexions au serveur, y compris si plusieurs mondes sont disponibles.
-5. Se connecter avec Minecraft Java 26.2 et accepter le pack. Si le jeu l’a déjà refusé, modifier l’entrée du serveur dans le menu Multijoueur et régler les packs de ressources sur « Demander » ou « Activés ».
+Les vagues s’enchaînent en 5 tiers de 6 vagues. Le nombre de lutins augmente à chaque vague. À chaque tier, les PV et les dégâts sont multipliés par 1,25 de plus et de nouveaux lutins rejoignent les vagues. La sixième vague d’un tier est une vague de boss : le Chef des lutins (tiers 1 à 4) ou le Père Noël corrompu (tier 5), avec une barre de vie et une petite escorte.
 
-## Pack de ressources
+| Tier | Lutins par vague | PV et dégâts | Nouveaux lutins | Boss |
+| --- | --- | --- | --- | --- |
+| 1 | 2 à 4 | ×1 | Coureur, Traqueur | Chef des lutins |
+| 2 | 4 à 8 | ×1,25 | Colosse, Lutin de glace | Chef des lutins |
+| 3 | 6 à 12 | ×1,5 | Artificier, Voleur | Chef des lutins |
+| 4 | 8 à 16 | ×1,75 | Démolisseur, Bonhomme de neige | Chef des lutins |
+| 5 | 10 à 20 | ×2 | aucun | Père Noël corrompu |
 
-Le JAR est préconfiguré pour GitHub Releases. Si une ancienne configuration existe, utiliser le lien direct de [lutins.zip](https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v1.1.0/lutins.zip) de la même version dans `url-pack`. Ne pas décompresser ni recompresser le ZIP. Minecraft vérifie son empreinte. Tailscale et playit.gg peuvent continuer à transporter la partie indépendamment du pack.
+| Lutin | Comportement |
+| --- | --- |
+| Coureur (rouge) | Rapide et agressif. |
+| Traqueur (vert) | Attaque classique au corps à corps. |
+| Colosse (violet) | Lent, résistant, repousse fort. |
+| Lutin de glace (bleu) | Comme la sorcière : garde ses distances et lance des fioles (lenteur surtout, poison, dégâts). |
+| Artificier (jaune) | Garde ses distances et lance des cadeaux explosifs. L’explosion ne casse que des blocs fragiles. |
+| Voleur (noir et or) | Prend l’objet tenu en main, puis s’enfuit. Il le lâche à sa mort, l’objet est perdu s’il se retire. |
+| Démolisseur (orange) | Casse les blocs fragiles qui le séparent de sa cible : bois, portes, barrières, laine, verre, terre. |
+| Bonhomme de neige | Golem de neige du jeu, hostile aux joueurs. Ses boules de neige blessent. Il ne fond pas. |
+| Chef des lutins | Boss des tiers 1 à 4 : un Colosse géant. |
+| Père Noël corrompu | Boss final : appelle deux Coureurs toutes les 15 secondes. |
 
-Avec `url-pack: ''`, le plugin héberge le ZIP sur le port TCP 8127 de l’adresse indiquée dans `adresse`. La valeur 127.0.0.1 sert uniquement aux essais sur le PC hôte. Sur un réseau Tailscale, indiquer l’adresse IPv4 Tailscale du PC qui héberge le serveur et vérifier que les joueurs peuvent y accéder. L’URL GitHub évite ce réglage.
+Les lutins ne se blessent jamais entre eux. Chaque lutin a une barre de PV au-dessus de la tête.
 
-## Jouer
+Une vague est réussie quand les joueurs ont tué tous les lutins. Si le temps de combat s’écoule, les lutins se retirent et la même vague recommence. Après la dernière vague du tier 5, celle-ci se répète. La progression et le record sont communs à tout le serveur et conservés au redémarrage.
 
-En survie ou aventure, rester à la surface sur un terrain dégagé. Toutes les 30 secondes, de jour et de nuit, une cloche annonce chaque groupe. Le serveur tente de faire apparaître trois lutins par joueur, jusqu’à douze à proximité et trente-deux nouvelles apparitions par vague au total. Le terrain peut réduire ces nombres.
+## Réglages en jeu
 
-| Lutin | Chance par tentative | PV | Particularité |
-| --- | ---: | ---: | --- |
-| Coureur rouge | 30 % | 14 | Rapide |
-| Traqueur vert | 60 % | 22 | Ralentit pendant deux secondes |
-| Colosse violet | 10 % | 44 | Repousse ses victimes |
+Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté à la liste `administrateurs` du fichier `plugins/Lutins/config.yml` peut ouvrir `/lutins-admin` (ou `/lutins admin`). Les changements sont enregistrés pour le serveur dès le clic.
 
-Le plugin habille des zombies et adapte leur comportement. Les autres apparitions de créatures classées comme ennemis par Paper sont bloquées dans le monde choisi. Les créatures déjà présentes peuvent rester. Cette règle peut gêner les autres plugins de monstres et la progression normale.
+- **Progression** : vague précédente ou suivante, tier précédent ou suivant. On peut revenir en arrière librement, mais jamais au-delà du record, c’est-à-dire de la vague la plus avancée déjà atteinte. Le changement se fait pendant le répit.
+- **Arrêter** rappelle les lutins (la vague sera rejouée). **Suspendre** fige le décompte et les lutins sur place.
+- **Répit** entre deux vagues : 15 à 900 s, 120 s au départ.
+- **Durée maximale du combat** : 30 à 300 s, 90 s au départ.
+- **PV et dégâts de base** de chacun des dix types, boss compris. Clic gauche ou droit pour les PV, Maj + clic pour les dégâts. Le multiplicateur du tier s’applique ensuite. Les nouveaux réglages valent pour les prochains lutins.
 
-## Compteurs et commandes
+Les boutons près de la valeur changent une unité. Ceux des extrémités changent quinze secondes. Les réglages de durée tiennent compte du temps déjà écoulé.
 
-- Un tableau compact affiche les apparitions et les survivants par type, puis les totaux. Il emploie la barre d’action avec une police de cinq pixels. Un autre message peut le masquer temporairement.
-- Le serveur ne reçoit pas la taille de l’écran. Le préréglage 426 × 240 vise le haut à droite en 16:9. Pour ajuster la position, saisir `/lutins hud 1920 1080 4` en remplaçant les nombres par la largeur, la hauteur et le facteur d’interface choisi dans Minecraft. Avec l’échelle automatique, on peut entrer directement les dimensions de l’interface, par exemple `/lutins hud 480 270`. La hauteur de placement est limitée à 320 unités d’interface. Au-delà, le tableau reste à droite et plus bas.
-- `/lutins hud off` masque le tableau pour soi. `/lutins hud` restaure la position par défaut. Ces préférences sont conservées par joueur.
-- `/lutins` donne les apparitions, les morts, les disparitions et les survivants par type. Les compteurs du monde sont sauvegardés toutes les cinq secondes et à l’arrêt. Les survivants incluent les lutins des zones déchargées.
-- `/lutins test` tente de faire apparaître un lutin de chaque type autour de l’opérateur dans le monde choisi. Permission `lutins.test`. Ces apparitions comptent aussi.
-- En console, `lutins test X Y Z` place les trois lutins à deux, quatre et six blocs à l’est du point indiqué. Choisir une zone chargée et dégagée en difficulté normale.
+- La cloche annonce une vague. Les joueurs proches se partagent le même groupe. Pour les joueurs éloignés, le serveur répartit l’effectif entre les zones. Un terrain encombré peut réduire le groupe.
+- Aucun renfort ne rejoint une vague en cours. Quand elle est vaincue, le répit commence. À la fin du temps de combat, les survivants automatiques sont rappelés. Les anciens lutins du prototype peuvent aussi disparaître au chargement de leur zone.
+- Le bouton rouge arrête les vagues et rappelle les lutins automatiques. Le bouton vert relance le décompte. Le cor démarre une vague pendant le répit. Le décompte se fige sans joueur en survie ou aventure ayant chargé le pack.
+- `/lutins` indique les statistiques. Les opérateurs ont également `/lutins test` pour faire apparaître les variantes manuellement. Ces créatures comptent dans les statistiques mais restent hors des vagues.
 
-## Réglages et retrait
+## Affichage
 
-Dans `plugins/Lutins/config.yml`, les valeurs `intervalle` (secondes), `groupe` et `limite` règlent les vagues. Redémarrer après modification. La version 1.1.0 remplace automatiquement le lien GitHub officiel 1.0.0 au démarrage sans modifier le fichier. Si vous hébergez votre propre ZIP, mettez-le à jour avant de redémarrer.
+Le PC serveur reçoit le pack local via la boucle locale. Il inclut un shader de texte pour ancrer le tableau au bord supérieur droit. Les clients distants utilisent le pack public 1.1.0 et le placement de secours. `/lutins hud off` masque le tableau et `/lutins hud` le rétablit. Les clients utilisant le pack précédent peuvent régler leur position avec `/lutins hud 1920 1080 4` (largeur, hauteur, échelle).
 
-Pour retirer le plugin, arrêter le serveur et sortir son JAR du dossier `plugins`. Les lutins déjà enregistrés restent des zombies équipés. Restaurer la sauvegarde préalable pour retrouver l’état exact du monde avant l’événement.
+## Développement
 
-## Compilation
+PowerShell 7 et JDK 25 sont nécessaires. Exécuter `./build.ps1` pour produire le JAR et le pack dans `dist/`. Le script utilise Paper 26.2 build 135. Pour tester la minuterie et la progression, lancer les commandes suivantes.
 
-Avec PowerShell 7 et un JDK 25 dans le PATH, exécuter `./build.ps1`. Le script récupère Paper 26.2 build 135, vérifie son empreinte et prépare les bibliothèques. Il écrit le plugin et le pack dans `dist/`. Publier les deux fichiers issus de la même compilation.
+```powershell
+javac -d .build/tests src/WaveClock.java src/Progression.java tests/ClockTest.java tests/ProgressionTest.java
+java -ea -cp .build/tests noel.ClockTest
+java -ea -cp .build/tests noel.ProgressionTest
+```

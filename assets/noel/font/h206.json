@@ -1,19 +1,19 @@
 {
-  "providers": [
-    {
-      "type": "bitmap",
-      "file": "noel:font/mini.png",
-      "height": 248,
-      "ascent": 206,
-      "chars": [
-        "ACEILNOPRSTUVQ+0123456789"
-      ]
-    },
-    {
-      "advances": {
-        " ": 4
-      },
-      "type": "space"
-    }
-  ]
+    "providers":  [
+                      {
+                          "type":  "bitmap",
+                          "file":  "noel:font/mini.png",
+                          "height":  248,
+                          "ascent":  206,
+                          "chars":  [
+                                        "DGH:ACEILNOPRSTUVQ+0123456789B/"
+                                    ]
+                      },
+                      {
+                          "advances":  {
+                                           " ":  4
+                                       },
+                          "type":  "space"
+                      }
+                  ]
 }
