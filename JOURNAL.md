@@ -143,7 +143,7 @@ Les erreurs `oshi` au démarrage du serveur (compteurs de performance Windows) n
 
 ## État au 20 décembre 2026
 
-- Version 1.4.0 (celle de la release) installée sur le serveur de test le 20 décembre 2026 à 12:48, progression à T2 V4.
+- Version 1.4.1 publiée (https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.1, commit `3fa797c`) et installée sur le serveur de test le 20 décembre 2026 à 12:56, progression à T2 V5.
 - Le 20 décembre 2026, à la demande de l'utilisateur, tout le travail (y compris les versions 1.2.x de ChatGPT restées non commitées) a été commité et poussé sur `main` (commit `b06c66d`). La release v1.4.0 a été publiée ensuite (voir la section 5).
 - À vérifier en jeu : la barre de PV au-dessus des lutins, les boutons Arrêter et Suspendre, le recul du boss, le rendu des glyphes `B` et `/`, et tous les comportements de la 1.4.0 (aucun n'a encore été vu en jeu).
 
