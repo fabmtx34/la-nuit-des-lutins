@@ -1,6 +1,10 @@
-# La Nuit des Lutins · Essai local 1.4.0
+# La Nuit des Lutins · 1.4.0
 
-Cette version de travail pour Paper 26.2 et Java 25 reste sur le PC hôte. La dernière version publiée sur GitHub reste la 1.1.0.
+Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : ils rejoignent avec Minecraft Java 26.2 et acceptent le pack de ressources proposé à la connexion.
+
+## Installation
+
+Télécharger `Lutins-Paper-1.4.0.jar` depuis la [release v1.4.0](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.0), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
 
 ## Progression des vagues
 
@@ -50,7 +54,7 @@ Les boutons près de la valeur changent une unité. Ceux des extrémités change
 
 ## Affichage
 
-Le PC serveur reçoit le pack local via la boucle locale. Il inclut un shader de texte pour ancrer le tableau au bord supérieur droit. Les clients distants utilisent le pack public 1.1.0 et le placement de secours. `/lutins hud off` masque le tableau et `/lutins hud` le rétablit. Les clients utilisant le pack précédent peuvent régler leur position avec `/lutins hud 1920 1080 4` (largeur, hauteur, échelle).
+Le PC serveur reçoit le pack intégré au plugin par la boucle locale. Les autres joueurs reçoivent le même pack depuis la release GitHub de la version installée (`releases/download/v<version>/lutins.zip`). Le pack inclut un shader de texte qui ancre le tableau au bord supérieur droit. `/lutins hud off` masque le tableau et `/lutins hud` le rétablit.
 
 ## Développement
 
