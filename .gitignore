@@ -1,0 +1,8 @@
+.build/
+dist/
+*.log
+*.jar
+*.zip
+.idea/
+.vscode/
+.DS_Store

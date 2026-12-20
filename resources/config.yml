@@ -1,0 +1,11 @@
+# Vide = premier monde du serveur. Utiliser une carte réservée à Noël.
+monde: ''
+# Adresse locale du PC serveur. Pour Tailscale, indiquer son IP Tailscale.
+adresse: '127.0.0.1'
+port: 8127
+# URL directe du ZIP si hébergé ailleurs. Désactive le mini-serveur HTTP.
+url-pack: ''
+# Fréquence en secondes, effectif par joueur et maximum à proximité
+intervalle: 30
+groupe: 3
+limite: 12
