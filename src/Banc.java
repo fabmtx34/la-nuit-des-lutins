@@ -152,6 +152,12 @@ final class Banc implements Listener {
                         case "/banc.csv","/banc/resultats.csv" -> {body=csvBytes;type="text/csv; charset=utf-8";}
                         case "/banc/rapport","/banc/rapport/" -> {body=Rapport.page();type="text/html; charset=utf-8";}
                         case "/banc/prevision","/banc/prevision/" -> {body=Rapport.forecast();type="text/html; charset=utf-8";}
+                        case "/banc/stats","/banc/stats/" -> {body=Stats.page(rolesJson());type="text/html; charset=utf-8";}
+                        case "/banc/lutins.csv" -> {
+                            var f=new File(plugin.getDataFolder(),"combats/lutins.csv");
+                            body=f.isFile()?java.nio.file.Files.readAllBytes(f.toPath()):"Aucune mesure.\n".getBytes(StandardCharsets.UTF_8);
+                            type="text/csv; charset=utf-8";
+                        }
                         case "/banc/rapport.json" -> {body=Rapport.json(plugin,new File(plugin.getDataFolder(),"banc"));type="application/json; charset=utf-8";}
                         case "/banc/reglages.json" -> {
                             // Réglages en vigueur sur ce serveur, pour préremplir la page de prévision.
@@ -167,6 +173,12 @@ final class Banc implements Listener {
                 }
             });
         }
+    }
+    /** Types de lutins (identifiant, nom, boss) pour la page des stats. */
+    private static String rolesJson(){
+        var sb=new StringBuilder("[");
+        for(var r:Lutins.Role.values())sb.append(sb.length()>1?",":"").append("{\"id\":\"").append(r.id).append("\",\"nom\":\"").append(r.label.replace("\"","")).append("\",\"boss\":").append(r.boss()).append('}');
+        return sb.append(']').toString();
     }
     /** Réglages en vigueur (lus sur le fil principal du serveur). */
     private String settings(){
@@ -843,11 +855,12 @@ final class Banc implements Listener {
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Banc d'essai • La Nuit des Lutins</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#141821;color:#e8e6df}
-header{padding:16px 24px;background:#1d2430;border-bottom:1px solid #2c3544;display:flex;gap:24px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:20px;margin:0;color:#ffc14b}nav a{color:#9fb3c8;text-decoration:none;margin-right:14px}nav a.on{color:#e8e6df;border-bottom:2px solid #ffc14b}h2{font-size:16px;margin:0 0 10px;color:#9fb3c8;font-weight:600}
-main{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1.4fr);gap:16px;padding:16px 24px}
-section{background:#1d2430;border:1px solid #2c3544;border-radius:8px;padding:14px 16px}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,Segoe UI,sans-serif;background:#0f131a;color:#e8e6df}
+header{padding:20px 24px 12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #2c3544}
+h1{font-size:22px;margin:0;color:#ffc14b;letter-spacing:.2px}nav{display:flex;gap:14px}nav a{color:#9fb3c8;text-decoration:none;padding-bottom:2px}nav a:hover{color:#e8e6df}nav a.on{color:#e8e6df;border-bottom:2px solid #ffc14b}h2{font-size:16px;margin:0 0 10px;color:#e8e6df;font-weight:600}
+main{display:grid;grid-template-columns:minmax(320px,1fr) minmax(320px,1.4fr);gap:16px;padding:18px 22px 60px;max-width:1240px;margin:0 auto}
+section{background:#1d2430;border:1px solid #2c3544;border-radius:14px;padding:18px 20px}
 .full{grid-column:1/-1}.muted{color:#8e9aab}.bar{height:10px;background:#2c3544;border-radius:5px;overflow:hidden;margin:4px 0 10px}
 .bar>div{height:100%;background:#62ee8a}.boss>div{background:#ff6564}.prog>div{background:#ffc14b}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:5px 8px;border-bottom:1px solid #2c3544;text-align:right}
@@ -855,7 +868,7 @@ th:first-child,td:first-child{text-align:left}th{color:#9fb3c8;font-weight:600}
 .v{color:#62ee8a}.d{color:#ff6564}.t{color:#ffc14b}.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
 .chip{display:inline-block;background:#2c3544;border-radius:10px;padding:1px 9px;margin:2px 4px 2px 0}
 </style></head><body>
-<header><h1>Banc d'essai</h1><nav><a class="on" href="/banc">Combat en direct</a><a href="/banc/rapport">Rapport</a><a href="/banc/prevision">Prévision et réglages</a></nav><span id="status"></span><span class="muted" id="meta"></span></header>
+<header><h1>Banc d'essai</h1><nav><a class="on" href="/banc">Combat en direct</a><a href="/banc/rapport">Rapport</a><a href="/banc/prevision">Prévision et réglages</a><a href="/banc/stats">Stats par lutin</a></nav><span id="status"></span><span class="muted" id="meta"></span></header>
 <main>
 <section><h2>Combat en cours</h2><div id="fight" class="muted">Aucun combat.</div></section>
 <section><h2>Progression de la campagne</h2><div id="progress"></div></section>

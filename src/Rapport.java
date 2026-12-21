@@ -140,17 +140,20 @@ final class Rapport {
 <!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>TITLE • Banc d’essai • La Nuit des Lutins</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-.viz-root{color-scheme:dark;--surface-0:#141821;--surface-1:#1d2430;--line:#2c3544;--text-primary:#e8e6df;--text-secondary:#9fb3c8;
+.viz-root{color-scheme:dark;--bg:#0f131a;--surface-0:#141821;--surface-1:#1d2430;--surface-2:#252e3d;--line:#2c3544;--text-primary:#e8e6df;--text-secondary:#9fb3c8;
  --muted:#8e9aab;--series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--accent:#ffc14b}
-body{margin:0;background:var(--surface-0);color:var(--text-primary);font:15px/1.45 system-ui,sans-serif}
-header{padding:14px 24px;background:var(--surface-1);border-bottom:1px solid var(--line);display:flex;gap:22px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:20px;margin:0;color:var(--accent)}h2{font-size:16px;margin:0 0 4px;color:var(--text-secondary);font-weight:600}
-nav a{color:var(--text-secondary);text-decoration:none;margin-right:14px}nav a.on{color:var(--text-primary);border-bottom:2px solid var(--accent)}
-main{padding:16px 24px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 330px}
-section{background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+header{padding:20px 24px 12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+h1{font-size:22px;margin:0;color:var(--accent);letter-spacing:.2px}h2{font-size:16px;margin:0 0 4px;color:var(--text-primary);font-weight:600}
+nav{display:flex;gap:14px}nav a{color:var(--text-secondary);text-decoration:none;padding-bottom:2px}nav a:hover{color:var(--text-primary)}nav a.on{color:var(--text-primary);border-bottom:2px solid var(--accent)}
+main{max-width:1240px;margin:0 auto;padding:18px 22px 60px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 330px}
+section{background:var(--surface-1);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
 .full{grid-column:1/-1}.muted{color:var(--muted);font-size:13px}
 .filters{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-select,button,input[type=number]{background:var(--surface-0);color:var(--text-primary);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit}
+select,button,input[type=number]{background:var(--surface-0);color:var(--text-primary);border:1px solid var(--line);border-radius:9px;padding:6px 11px;font:inherit;font-size:14px}
+button{cursor:pointer;background:var(--surface-2)}button:hover{border-color:#3b4a60}button:disabled{opacity:.45;cursor:default}
+select:hover,input[type=number]:hover{border-color:#3b4a60}
 input[type=number]{width:64px;text-align:right}input.changed{border-color:var(--accent)}
 label.s{display:block;margin:10px 0 2px}label.s b{float:right;font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--accent)}
@@ -158,16 +161,16 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .legend i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
 .legend i.dash{border-top-style:dashed}.legend i.dot{width:8px;height:8px;border:0;border-radius:50%;background:currentColor;margin-right:4px}
 svg text{fill:var(--text-secondary);font-size:12px}#time text,#dmgc text{font-size:10px}
-.tip{position:fixed;pointer-events:none;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:13px;display:none;max-width:300px;z-index:5}
+.tip{position:fixed;pointer-events:none;background:#0b0e13;border:1px solid var(--line);border-radius:10px;padding:9px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;display:none;max-width:300px;z-index:5}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
 th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--text-secondary);font-weight:600}
 th:first-child,td:first-child{text-align:left}
 .small{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-pre{background:var(--surface-0);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;white-space:pre-wrap;margin:6px 0}
+pre{background:var(--surface-0);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;white-space:pre-wrap;margin:6px 0}
 </style></head><body class="viz-root">
 """;
     private static final String NAV_REPORT="""
-<header><h1>Banc d’essai</h1><nav><a href="/banc">Combat en direct</a><a class="on" href="/banc/rapport">Rapport</a><a href="/banc/prevision">Prévision et réglages</a></nav><span class="muted" id="count"></span></header>
+<header><h1>Banc d’essai</h1><nav><a href="/banc">Combat en direct</a><a class="on" href="/banc/rapport">Rapport</a><a href="/banc/prevision">Prévision et réglages</a><a href="/banc/stats">Stats par lutin</a></nav><span class="muted" id="count"></span></header>
 """;
     private static final String REPORT=NAV_REPORT+"""
 <main>
@@ -207,7 +210,7 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 .fc section{padding:10px 14px}
 @media (max-width:1100px){main.fc{grid-template-columns:1fr}.stick{position:static}.groups{grid-template-columns:1fr}}
 </style>
-<header><h1>Banc d’essai</h1><nav><a href="/banc">Combat en direct</a><a href="/banc/rapport">Rapport</a><a class="on" href="/banc/prevision">Prévision et réglages</a></nav><span class="muted" id="count"></span></header>
+<header><h1>Banc d’essai</h1><nav><a href="/banc">Combat en direct</a><a href="/banc/rapport">Rapport</a><a class="on" href="/banc/prevision">Prévision et réglages</a><a href="/banc/stats">Stats par lutin</a></nav><span class="muted" id="count"></span></header>
 <main class="fc">
 <div class="stick">
 <section>
@@ -518,7 +521,7 @@ function realPoints(svg,x,y,kind){const st=stats(REAL,kind);
   const hit=svgEl('circle',{cx,cy,r:11,fill:'transparent'});svg.append(hit);
   hover(hit,'<b>Combats réels • Tier '+t+' • '+NAME[n]+'</b><br>'+o.k+' victoires sur '+o.n+' combats ('+pct(o.k/o.n)+')<br>Joués avec les réglages du serveur à ce moment-là.');}});}
 // Page ouverte depuis une page d'administration : choix du serveur, récupérer, diffuser, profils.
-let ADMIN=null,CIBLE='ici',JETON='';
+let ADMIN=null,CIBLE='ici',JETON='',PROFIL_CHARGE='';
 const msgB=t=>{$('msgbarre').textContent=t;};
 async function post(o){o.jeton=JETON;try{const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(o)});return await r.json();}catch(e){return {ok:false,erreur:'Réponse illisible du serveur.'};}}
 function profilMap(){const cfg=readConfig(),f=v=>String(+(+v).toFixed(2)),m={};
@@ -540,7 +543,7 @@ async function listeProfils(){let n=[];try{n=(await (await fetch('/reglages.json
 async function recup(){const r=await post({action:'cible-lire',cible:CIBLE});
  if(!r.ok){msgB(r.erreur||'Lecture impossible.');majConnex();return;}
  if(!r.donnees.lutins){msgB('Ce serveur n’a pas encore le plugin des lutins prêt.');return;}
- applyServer(r.donnees.lutins);msgB('Réglages de « '+cibleNow().nom+' » chargés dans la page.');}
+ applyServer(r.donnees.lutins);PROFIL_CHARGE='';msgB('Réglages de « '+cibleNow().nom+' » chargés dans la page.');}
 async function adminInit(){
  let c;try{const r=await fetch('/cibles.json');if(!r.ok)return;c=await r.json();}catch(e){return;}
  if(!c||!c.cibles||!c.cibles.length)return;
@@ -548,19 +551,20 @@ async function adminInit(){
  const sel=$('cible');for(const t of ADMIN){const o=document.createElement('option');o.value=t.id;o.textContent=t.nom;sel.appendChild(o);}
  try{JETON=(await (await fetch('/etat.json')).json()).jeton;}catch(e){}
  await listeProfils();majConnex();loadReal();
+ document.addEventListener('input',()=>{PROFIL_CHARGE='';});
  sel.onchange=()=>{CIBLE=sel.value;majConnex();loadReal();msgB('Serveur « '+cibleNow().nom+' » choisi. Tes valeurs n’ont pas changé.');};
  $('seco').onclick=async()=>{const r=await post({action:'cible-connecter',cible:CIBLE,texte:$('mdp').value});$('mdp').value='';
   if(!r.ok){msgB(r.erreur||'Connexion impossible.');return;}cibleNow().connecte=true;majConnex();loadReal();msgB('Connecté à « '+cibleNow().nom+' ». Tes valeurs n’ont pas changé : clique sur « Récupérer » pour charger les siennes.');};
  $('recup').onclick=recup;
  $('diffuse').onclick=async()=>{if(!confirm('Envoyer les réglages de la page au serveur « '+cibleNow().nom+' » ? Ils comptent dès la vague suivante.'))return;
-  const o={action:'cible-diffuser',cible:CIBLE},m=profilMap();for(const k in m)o['r:'+k]=m[k];
-  const r=await post(o);msgB(r.ok?'Réglages diffusés sur « '+cibleNow().nom+' ». Ils comptent dès la vague suivante.':(r.erreur||'Diffusion refusée.'));if(!r.ok)majConnex();};
+  const o={action:'cible-diffuser',cible:CIBLE},m=profilMap();for(const k in m)o['r:'+k]=m[k];o['r:profil-actif']=PROFIL_CHARGE;
+  const r=await post(o);msgB(r.ok?'Réglages diffusés sur « '+cibleNow().nom+' »'+(PROFIL_CHARGE?' (profil « '+PROFIL_CHARGE+' »)':' (sans profil : valeurs modifiées à la main)')+'. Ils comptent dès la vague suivante.':(r.erreur||'Diffusion refusée.'));if(!r.ok)majConnex();};
  $('pcharge').onclick=async()=>{const n=$('prof').value;if(!n){msgB('Aucun profil enregistré.');return;}
   const r=await post({action:'profil-lire',cible:n});if(!r.ok){msgB(r.erreur||'Profil illisible.');return;}
-  applyServer(mapToS(r.valeurs));msgB('Profil « '+n+' » chargé dans la page. Il n’est pas encore sur un serveur : clique sur « Diffuser ».');};
+  applyServer(mapToS(r.valeurs));PROFIL_CHARGE=n;msgB('Profil « '+n+' » chargé dans la page. Il n’est pas encore sur un serveur : clique sur « Diffuser ».');};
  $('psauve').onclick=async()=>{const n=prompt('Nom du profil (40 caractères au plus, sans point-virgule)',$('prof').value||'Profil 1');if(!n||!n.trim())return;
   const o={action:'profil-enregistrer',cible:n.trim()},m=profilMap();for(const k in m)o['r:'+k]=m[k];
-  const r=await post(o);if(r.ok){await listeProfils();$('prof').value=n.trim();msgB('Profil « '+n.trim()+' » enregistré.');}else msgB(r.erreur||'Enregistrement refusé.');};
+  const r=await post(o);if(r.ok){PROFIL_CHARGE=n.trim();await listeProfils();$('prof').value=n.trim();msgB('Profil « '+n.trim()+' » enregistré.');}else msgB(r.erreur||'Enregistrement refusé.');};
  $('psuppr').onclick=async()=>{const n=$('prof').value;if(!n||!confirm('Supprimer le profil « '+n+' » ?'))return;
   const r=await post({action:'profil-supprimer',cible:n});await listeProfils();msgB(r.ok?'Profil « '+n+' » supprimé.':(r.erreur||'Suppression refusée.'));};
 }
