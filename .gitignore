@@ -6,3 +6,9 @@ dist/
 .idea/
 .vscode/
 .DS_Store
+
+# Notes de travail et outils locaux (jamais publiés)
+JOURNAL.md
+simulations/
+tools/
+maquettes/

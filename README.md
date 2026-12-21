@@ -1,10 +1,30 @@
-# La Nuit des Lutins · 1.6.0 (essai local)
+# La Nuit des Lutins
 
 Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : ils rejoignent avec Minecraft Java 26.2 et acceptent le pack de ressources proposé à la connexion.
 
 ## Installation
 
-La version 1.6.0 (équilibrage issu des simulations) est en essai sur le serveur local et n'a pas encore de release. Pour un autre serveur, télécharger `Lutins-Paper-1.5.2.jar` depuis la [release v1.5.2](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.5.2), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
+1. Télécharger `Lutins-Paper-<version>.jar` depuis la [dernière release](https://github.com/fabmtx34/la-nuit-des-lutins/releases/latest).
+2. Le placer dans le dossier `plugins` d'un serveur Paper 26.2 (Java 25), en retirant l'ancienne version, puis redémarrer.
+3. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
+
+Au premier démarrage, le plugin crée `plugins/Lutins/config.yml`. Les joueurs n'ont rien à installer : le pack de ressources leur est proposé à la connexion (voir « Affichage »). Les réglages se font dans ce fichier (voir « Fichier de réglages ») ou en jeu avec `/lutins`. Après avoir modifié `config.yml`, la commande `/lutins recharger` le relit sans redémarrer.
+
+## Fichier de réglages
+
+`plugins/Lutins/config.yml`, tous les réglages sont facultatifs :
+
+| Clé | Rôle |
+| --- | --- |
+| `monde` | monde des lutins (vide = premier monde du serveur) |
+| `adresse`, `port`, `url-pack` | où les joueurs récupèrent le pack de ressources (voir « Affichage ») |
+| `intervalle`, `duree-max` | répit entre deux vagues (15 à 900 s, 120 par défaut) et durée maximale d'un combat (30 à 300 s, 90 par défaut) |
+| `vagues-actives` | vagues en route ou à l'arrêt |
+| `administrateurs` | UUID autorisés à ouvrir `/lutins`, en plus des opérateurs |
+| `lutins.<type>` | `pv`, `degats`, `cadence`, `apparition`, `frequence`, `place` d'un type de lutin (coureur, traqueur, colosse, glace, artificier, voleur, demolisseur, bonhomme, chef, perenoel) |
+| `reglages.*` | équilibrage global : `pv-par-tier`, `degats-par-tier`, `taille-vagues`, `vagues-depart`, `vagues-montee`, `part-horde`, `plafond` |
+
+Des exemples commentés se trouvent dans le fichier lui-même.
 
 ## Progression des vagues
 
@@ -33,7 +53,7 @@ L’effectif dépend du nombre de joueurs en survie ou aventure au début de la 
 | Chef des lutins | 135 / 11 | 0,25 | 1,5 s |
 | Père Noël corrompu | 300 / 12 | 0,25 | 1 s |
 
-Les boss sont ensuite adaptés au nombre de joueurs : par exemple le Chef a 30 % de ses PV et 65 % de ses dégâts en solo, 85 % et 90 % à quatre ; le Père Noël a 16 % et 40 % en solo, 60 % et 73 % à quatre. Les valeurs viennent de `simulations/RAPPORT.md` et restent à valider en jeu.
+Les boss sont ensuite adaptés au nombre de joueurs : par exemple le Chef a 30 % de ses PV et 65 % de ses dégâts en solo, 85 % et 90 % à quatre ; le Père Noël a 16 % et 40 % en solo, 60 % et 73 % à quatre. Ces valeurs viennent de simulations et restent à affiner en jeu.
 
 | Lutin | Arme et comportement |
 | --- | --- |
@@ -76,13 +96,15 @@ Les boutons près de la valeur changent une unité. Ceux des extrémités change
 
 Le PC serveur reçoit le pack intégré au plugin par la boucle locale. Les autres joueurs reçoivent le même pack depuis la release GitHub de la version installée (`releases/download/v<version>/lutins.zip`). Supprimer une éventuelle option locale `pack-public-version: 1.4.1` pour distribuer les nouvelles armes aux autres PC après la mise à jour. Le pack inclut un shader de texte qui ancre le tableau au bord supérieur droit. `/lutins hud` bascule le tableau. `/lutins hud on` et `/lutins hud off` le règlent directement.
 
-## Banc d'essai
+## Statistiques et banc d'essai
 
-Le banc fait combattre les vrais lutins contre des bots scriptés (profils des simulations), sans joueur connecté, dans un monde plat séparé `banc-essai`. Il ne touche ni à la progression ni aux statistiques.
+Le plugin enregistre dans `plugins/Lutins/combats/` : `combats.csv` (un combat par ligne : résultat, durée, dégâts, morts, profil et empreinte des réglages utilisés) et `lutins.csv` (une ligne par type de lutin et par vague : dégâts, coups bloqués, temps de vie, dégâts reçus).
+
+Le banc d'essai fait combattre les vrais lutins contre des bots scriptés, sans joueur connecté, dans un monde plat séparé `banc-essai`. Il ne touche ni à la progression ni aux statistiques.
 
 - `/lutins banc lancer standard j=1,2,4 t=1-5 v=1-6 r=2` lance une campagne ; `/lutins banc vitesse 4` accélère le serveur.
-- `/lutins banc voir` montre l'arène en spectateur avec un panneau des combats ; `/lutins banc retour` ramène le joueur.
-- Tableau de bord : `http://127.0.0.1:8127/banc` (adresse du pack local). Résultats CSV dans `plugins/Lutins/banc/`.
+- `/lutins banc voir` montre l'arène en spectateur ; `/lutins banc retour` ramène le joueur.
+- Pages web (adresse du pack local, `http://127.0.0.1:8127`) : `/banc` combat en direct, `/banc/rapport`, `/banc/prevision` (prévision et réglages d'équilibrage), `/banc/stats` (stats par lutin). Résultats CSV dans `plugins/Lutins/banc/`.
 - Sur un serveur de test, régler `entity-activation-range` à 0 pour le monde `banc-essai` dans `spigot.yml`. Le banc suspend lui-même `pause-when-empty-seconds` pendant une campagne.
 
 ## Développement
