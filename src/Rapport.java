@@ -220,8 +220,15 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
  <svg id="win" viewBox="0 0 760 360" style="width:100%;height:auto;max-height:58vh"></svg>
  <p class="muted" style="margin:4px 0 0">Trait plein : prévision avec tes réglages. Pointillé gris : réglages actuels du jeu. Points : taux mesurés sur le banc.</p>
 </section>
+<section id="barre" style="display:none">
+ <p style="margin:0"><b>Serveur :</b> <select id="cible"></select>
+ <span id="connex" style="display:none"><input type="password" id="mdp" placeholder="Mot de passe de ce serveur" autocomplete="off"> <button id="seco">Se connecter</button></span>
+ <button id="recup">Récupérer ses réglages</button> <button id="diffuse">Diffuser sur ce serveur</button></p>
+ <p style="margin:6px 0 0"><b>Profil :</b> <select id="prof"></select> <button id="pcharge">Charger dans la page</button> <button id="psauve">Enregistrer sous…</button> <button id="psuppr">Supprimer</button></p>
+ <p class="muted" id="msgbarre" style="margin:6px 0 0"></p>
+</section>
 <section>
- <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="copyprofile">Copier le profil pour le serveur</button> <button id="serveur">Reprendre les réglages du serveur</button> <button id="reset">Revenir aux réglages du jeu</button></p>
+ <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="serveur">Reprendre les réglages du serveur</button> <button id="reset">Revenir aux réglages du jeu</button></p>
  <p class="muted" id="saved" style="margin:6px 0 0">Les réglages du serveur sont chargés à l’ouverture de la page.</p>
  <pre id="summary" style="display:none;max-height:22vh;overflow:auto"></pre>
 </section>
@@ -497,6 +504,53 @@ function applyServer(S){
  for(const id in S.types||{})for(const k in map){const e=document.querySelector('input[data-role="'+id+'"][data-key="'+map[k]+'"]');
   if(e&&!e.disabled&&S.types[id][k]!==undefined)e.value=+(+S.types[id][k]).toFixed(4);}
  draw();}
+// Page ouverte depuis une page d'administration : choix du serveur, récupérer, diffuser, profils.
+let ADMIN=null,CIBLE='ici',JETON='';
+const msgB=t=>{$('msgbarre').textContent=t;};
+async function post(o){o.jeton=JETON;try{const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(o)});return await r.json();}catch(e){return {ok:false,erreur:'Réponse illisible du serveur.'};}}
+function profilMap(){const cfg=readConfig(),f=v=>String(+(+v).toFixed(2)),m={};
+ m['reglages.pv-par-tier']=f(cfg.g);m['reglages.degats-par-tier']=cfg.dmg.map(f).join(',');m['reglages.vagues-depart']=cfg.start.map(f).join(',');
+ m['reglages.vagues-montee']=cfg.step.map(v=>String(+(+v).toFixed(3))).join(',');m['reglages.part-horde']=cfg.share.map(f).join(',');m['reglages.plafond']=cfg.cap.map(v=>String(Math.round(v))).join(',');
+ for(const id in cfg.roles){const r=cfg.roles[id];m['lutins.'+id+'.pv']=f(r.hp);m['lutins.'+id+'.degats']=f(r.dmg);m['lutins.'+id+'.cadence']=f(r.attack/20);
+  if(!r.boss){m['lutins.'+id+'.apparition']=String(Math.round(r.from));m['lutins.'+id+'.frequence']=String(Math.round(r.freq));m['lutins.'+id+'.place']=f(r.place);}}
+ return m;}
+function mapToS(m){const S={types:{}},L=k=>m[k]===undefined?undefined:m[k].split(',').map(Number);
+ if(m['reglages.pv-par-tier']!==undefined)S['pv-par-tier']=+m['reglages.pv-par-tier'];
+ for(const k of ['degats-par-tier','vagues-depart','vagues-montee','part-horde','plafond']){const v=L('reglages.'+k);if(v)S[k]=v;}
+ for(const k in m){const g=k.split('.');if(g.length===3&&g[0]==='lutins')(S.types[g[1]]=S.types[g[1]]||{})[g[2]]=+m[k];}
+ return S;}
+const cibleNow=()=>ADMIN.find(t=>t.id===CIBLE);
+function majConnex(){$('connex').style.display=cibleNow().connecte?'none':'';$('recup').disabled=$('diffuse').disabled=!cibleNow().connecte;}
+async function listeProfils(){let n=[];try{n=(await (await fetch('/reglages.json')).json()).profils||[];}catch(e){}
+ const sel=$('prof'),old=sel.value;sel.innerHTML='';for(const name of n){const o=document.createElement('option');o.value=o.textContent=name;sel.appendChild(o);}
+ if(n.includes(old))sel.value=old;}
+async function recup(){const r=await post({action:'cible-lire',cible:CIBLE});
+ if(!r.ok){msgB(r.erreur||'Lecture impossible.');majConnex();return;}
+ if(!r.donnees.lutins){msgB('Ce serveur n’a pas encore le plugin des lutins prêt.');return;}
+ applyServer(r.donnees.lutins);msgB('Réglages de « '+cibleNow().nom+' » chargés dans la page.');}
+async function adminInit(){
+ let c;try{const r=await fetch('/cibles.json');if(!r.ok)return;c=await r.json();}catch(e){return;}
+ if(!c||!c.cibles||!c.cibles.length)return;
+ ADMIN=c.cibles;const bar=$('barre'),first=document.querySelector('section');first.parentNode.insertBefore(bar,first);bar.style.cssText='position:sticky;top:0;z-index:5;background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:10px 14px';$('serveur').style.display='none';
+ const sel=$('cible');for(const t of ADMIN){const o=document.createElement('option');o.value=t.id;o.textContent=t.nom;sel.appendChild(o);}
+ try{JETON=(await (await fetch('/etat.json')).json()).jeton;}catch(e){}
+ await listeProfils();majConnex();
+ sel.onchange=()=>{CIBLE=sel.value;majConnex();msgB('');if(cibleNow().connecte)recup();};
+ $('seco').onclick=async()=>{const r=await post({action:'cible-connecter',cible:CIBLE,texte:$('mdp').value});$('mdp').value='';
+  if(!r.ok){msgB(r.erreur||'Connexion impossible.');return;}cibleNow().connecte=true;majConnex();recup();};
+ $('recup').onclick=recup;
+ $('diffuse').onclick=async()=>{if(!confirm('Envoyer les réglages de la page au serveur « '+cibleNow().nom+' » ? Ils comptent dès la vague suivante.'))return;
+  const o={action:'cible-diffuser',cible:CIBLE},m=profilMap();for(const k in m)o['r:'+k]=m[k];
+  const r=await post(o);msgB(r.ok?'Réglages diffusés sur « '+cibleNow().nom+' ». Ils comptent dès la vague suivante.':(r.erreur||'Diffusion refusée.'));if(!r.ok)majConnex();};
+ $('pcharge').onclick=async()=>{const n=$('prof').value;if(!n){msgB('Aucun profil enregistré.');return;}
+  const r=await post({action:'profil-lire',cible:n});if(!r.ok){msgB(r.erreur||'Profil illisible.');return;}
+  applyServer(mapToS(r.valeurs));msgB('Profil « '+n+' » chargé dans la page. Il n’est pas encore sur un serveur : clique sur « Diffuser ».');};
+ $('psauve').onclick=async()=>{const n=prompt('Nom du profil (40 caractères au plus, sans point-virgule)',$('prof').value||'Profil 1');if(!n||!n.trim())return;
+  const o={action:'profil-enregistrer',cible:n.trim()},m=profilMap();for(const k in m)o['r:'+k]=m[k];
+  const r=await post(o);if(r.ok){await listeProfils();$('prof').value=n.trim();msgB('Profil « '+n.trim()+' » enregistré.');}else msgB(r.erreur||'Enregistrement refusé.');};
+ $('psuppr').onclick=async()=>{const n=$('prof').value;if(!n||!confirm('Supprimer le profil « '+n+' » ?'))return;
+  const r=await post({action:'profil-supprimer',cible:n});await listeProfils();msgB(r.ok?'Profil « '+n+' » supprimé.':(r.erreur||'Suppression refusée.'));};
+}
 load().then(()=>{GAME=gameConfig();buildInputs();restore();
  serverConfig().then(S=>{if(S){applyServer(S);$('saved').textContent='Réglages du serveur chargés à l’ouverture de la page. Tes essais restent ici jusqu’au rechargement.';}});
  $('serveur').onclick=async()=>{const S=await serverConfig();if(!S){$('saved').textContent='Réglages du serveur indisponibles.';return;}
@@ -505,19 +559,9 @@ load().then(()=>{GAME=gameConfig();buildInputs();restore();
  $('copy').onclick=async()=>{const text=summary(),box=$('summary');box.textContent=text;box.style.display='block';
   try{await navigator.clipboard.writeText(text);$('saved').textContent='Réglages copiés : colle-les dans ton message à Claude.';}
   catch(err){$('saved').textContent='Copie automatique impossible : sélectionne le texte ci-dessous et copie-le.';}};
- $('copyprofile').onclick=async()=>{
-  const nom=prompt('Nom du profil','Prévision '+new Date().toLocaleDateString('fr-FR'));if(!nom||!nom.trim())return;
-  const cfg=readConfig(),L=['profil: '+nom.trim()],f=v=>+(+v).toFixed(2);
-  L.push('reglages.pv-par-tier='+f(cfg.g),'reglages.degats-par-tier='+cfg.dmg.map(f).join(','),'reglages.vagues-depart='+cfg.start.map(f).join(','),'reglages.vagues-montee='+cfg.step.map(v=>+(+v).toFixed(3)).join(','),
-   'reglages.part-horde='+cfg.share.map(f).join(','),'reglages.plafond='+cfg.cap.map(v=>Math.round(v)).join(','));
-  for(const id in cfg.roles){const r=cfg.roles[id];L.push('lutins.'+id+'.pv='+f(r.hp),'lutins.'+id+'.degats='+f(r.dmg),'lutins.'+id+'.cadence='+f(r.attack/20));
-   if(!r.boss)L.push('lutins.'+id+'.apparition='+Math.round(r.from),'lutins.'+id+'.frequence='+Math.round(r.freq),'lutins.'+id+'.place='+f(r.place));}
-  const text=L.join('\\n'),box=$('summary');box.textContent=text;box.style.display='block';
-  try{await navigator.clipboard.writeText(text);$('saved').textContent='Profil copié : colle-le dans « Importer » de l'+"'"+'onglet Lutins de la page d'+"'"+'administration du serveur.';}
-  catch(err){$('saved').textContent='Copie automatique impossible : sélectionne le texte ci-dessous et copie-le.';}};
  $('reset').onclick=()=>{$('g').value=.25;GAME.dmg.forEach((v,i)=>$('d'+i).value=v);GAME.share.forEach((v,i)=>$('p'+i).value=v);GAME.cap.forEach((v,i)=>$('c'+i).value=v);GAME.start.forEach((v,i)=>$('s'+i).value=v);GAME.step.forEach((v,i)=>$('m'+i).value=v);
   document.querySelectorAll('input[data-role]').forEach(e=>{if(e.disabled)return;const r=GAME.roles[e.dataset.role],k=e.dataset.key;e.value=k==='attack'?(r.attack/20).toFixed(2):r[k];});draw();};
- draw();});
+ draw();adminInit();});
 </script></body></html>
 """;
 }
