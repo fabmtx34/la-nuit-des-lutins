@@ -535,9 +535,9 @@ async function adminInit(){
  const sel=$('cible');for(const t of ADMIN){const o=document.createElement('option');o.value=t.id;o.textContent=t.nom;sel.appendChild(o);}
  try{JETON=(await (await fetch('/etat.json')).json()).jeton;}catch(e){}
  await listeProfils();majConnex();
- sel.onchange=()=>{CIBLE=sel.value;majConnex();msgB('');if(cibleNow().connecte)recup();};
+ sel.onchange=()=>{CIBLE=sel.value;majConnex();msgB('Serveur « '+cibleNow().nom+' » choisi. Tes valeurs n’ont pas changé.');};
  $('seco').onclick=async()=>{const r=await post({action:'cible-connecter',cible:CIBLE,texte:$('mdp').value});$('mdp').value='';
-  if(!r.ok){msgB(r.erreur||'Connexion impossible.');return;}cibleNow().connecte=true;majConnex();recup();};
+  if(!r.ok){msgB(r.erreur||'Connexion impossible.');return;}cibleNow().connecte=true;majConnex();msgB('Connecté à « '+cibleNow().nom+' ». Tes valeurs n’ont pas changé : clique sur « Récupérer » pour charger les siennes.');};
  $('recup').onclick=recup;
  $('diffuse').onclick=async()=>{if(!confirm('Envoyer les réglages de la page au serveur « '+cibleNow().nom+' » ? Ils comptent dès la vague suivante.'))return;
   const o={action:'cible-diffuser',cible:CIBLE},m=profilMap();for(const k in m)o['r:'+k]=m[k];
