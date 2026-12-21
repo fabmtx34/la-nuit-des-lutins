@@ -603,3 +603,5 @@ Maquette HTML avec données d'exemple : `maquettes/stats-lutins.html` (filtres s
 - Style de toutes les pages (Combat en direct, Rapport, Prévision, Administration) harmonisé sur celui des stats.
 - Serveur de test : ancien historique archivé dans `essai-paper/plugins/Lutins/combats-archives/` ; il repart de zéro avec la 1.6.3.
 - Les anciennes vagues ne peuvent pas être mesurées après coup. Serveur des copains : pas encore mis à jour (demander avant de publier/installer).
+
+- 21/12/2026 : v1.6.3 publiée et installée sur le serveur des copains (historique des combats archivé dans combats-archives).
