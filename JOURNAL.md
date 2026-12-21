@@ -570,3 +570,14 @@ Boss : les bots ont gagné les 42 combats, contre 37 à 95 % prévus. Les compte
 - Pare-feu Windows : script `serveur-copains/Autoriser-pare-feu.ps1`, à lancer par l'utilisateur en administrateur (règle `LutinsDocker25565`, TCP 25565 entrant seulement, profils Public et Privé).
 - Fait avec l'utilisateur dans Chrome : nom `blackhole-craft.duckdns.org` créé sur DuckDNS ; dans la Livebox, bail DHCP statique 192.168.1.11 pour la borne `decoMeshM4R` et règle NAT/PAT « Minecraft » TCP 25565 → 192.168.1.11 (active). Onglet CGN : mode « Dual Stack », pas de partage d'adresse IPv4 signalé, rien modifié. Restent : redirection 25565 dans l'application Deco vers le PC (192.168.68.112) avec réservation d'adresse, jeton DuckDNS dans `.env`, règle du pare-feu Windows.
 - Suite réseau : règle de pare-feu Windows « LutinsDocker25565 » créée par l'utilisateur (TCP 25565 entrant, profils Privé et Public). Dans l'application Deco, règle de redirection « minecraft » vers « Fixe Fabien » 192.168.68.112 (adresse liée par l'application), ports à saisir à la main en 25565 par l'utilisateur, car le clavier AZERTY via Mobile connecté transforme le 6 en tiret. Conteneur `lutins-duckdns` démarré : `blackhole-craft.duckdns.org` résout bien vers l'adresse publique de la box. Reste : test depuis l'extérieur (4G) quand une version publiée tournera dans le conteneur.
+
+## Release 1.6.0 et ouverture du serveur des copains (21/12/2026)
+
+- Commit 35aa8fa poussé, release GitHub v1.6.0 publiée avec Lutins-Paper-1.6.0.jar, lutins.zip et les licences, sur accord explicite de l'utilisateur.
+- Le JAR téléchargé depuis la release (empreinte identique au build local) est installé dans `serveur-copains/data/plugins`, et le conteneur `lutins-copains` est démarré. Les joueurs reçoivent le pack depuis la release v1.6.0.
+- Adresse à donner : `blackhole-craft.duckdns.org` (port par défaut). Liste blanche active : pseudos des copains à ajouter, test depuis la 4G à faire.
+- Demande suivante : salle d'attente pour les inconnus et espace de modération web (voir la section suivante).
+- Suite : nouveau projet voisin `D:\IA\Minecraft\serveur-admin` (plugin AdminBlackhole : salle d'attente et modération web), voir son propre `JOURNAL.md`. Le plugin des lutins n'est pas modifié ; la salle d'attente est dans un autre monde, car les lutins comptent aussi les joueurs en aventure comme cibles dans leur monde. Idée notée pour plus tard : code d'entrée pour les copains.
+
+## Version 1.6.1 (en préparation, non publiée)
+- Commande `/lutins recharger` (relit `config.yml`, réapplique répit et durée max) et deux méthodes publiques `recharger()` et `reglagesJson()` utilisées par la page d'administration du serveur (projet `serveur-admin`, onglet Lutins). Compilé, installé sur le serveur de test seulement. Le Docker des copains reste en 1.6.0.
