@@ -202,6 +202,8 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 .row input.val{width:100%;box-sizing:border-box;padding:1px 4px;font-size:13px}
 .fc table input[type=number]{width:52px;padding:2px 4px}
 .fc td,.fc th{padding:3px 5px}
+.fc section h3{font-size:13px;color:var(--text-secondary);margin:12px 0 4px;font-weight:600}
+.mini{width:auto}.mini td[colspan]{padding:0 0 8px 24px}.bascule{background:none;border:0;color:inherit;cursor:pointer;text-align:left;padding:2px 0}
 .fc section{padding:10px 14px}
 @media (max-width:1100px){main.fc{grid-template-columns:1fr}.stick{position:static}.groups{grid-template-columns:1fr}}
 </style>
@@ -227,13 +229,12 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 <div style="display:grid;gap:12px">
 <section>
  <h2>Réglages globaux</h2>
- <div class="row" style="grid-template-columns:150px minmax(0,1fr) 62px 60px"><span>Hausse des PV par tier</span><input type="range" id="g" min="0" max="0.6" step="0.05" value="0.25"><input type="number" class="val" id="v-g" data-for="g" data-scale="100" step="5"><span class="muted">% / tier</span></div>
- <div class="groups" style="margin-top:8px">
-  <div><h3>Dégâts par tier</h3><div id="dmgs"></div></div>
-  <div><h3>Taille des vagues par tier</h3><div id="sizes"></div></div>
-  <div><h3>Part de la horde</h3><div id="shares"></div></div>
-  <div><h3>Lutins en même temps</h3><div id="caps"></div></div>
- </div>
+ <p style="margin:0 0 6px"><label>Hausse des PV par tier <input type="number" id="g" step="0.05" min="0" value="0.25"></label> <span class="muted">(0,25 = +25 % à chaque tier)</span></p>
+ <h3>Par tier</h3>
+ <p style="margin:0 0 4px"><button id="dev-tout">Tout développer</button> <button id="dev-rien">Tout replier</button></p>
+ <table class="mini" id="tiers"></table>
+ <h3>Par nombre de joueurs</h3><table class="mini" id="joueurs"></table>
+ <h3>Dégâts par tier (multiplicateur)</h3><table class="mini" id="degs"></table>
 </section>
 <section>
  <h2>Les lutins</h2>
@@ -335,8 +336,10 @@ function mix(cfg,t){const out={};let total=0;for(const id of D.model.types)if(cf
 // (at most the cap, in places), over damage per second x effective health of the players.
 function lnR(cfg,profile,t,w,n){
  const M=D.model,P=M.profiles[profile],m=mix(cfg,t),hpM=1+cfg.g*(t-1),dmgM=cfg.dmg[t-1];
- const count=Math.max(1,Math.round(M.counts[t+'|'+w]*cfg.share[n-1]*cfg.size[t-1]));
  let hp=0,dps=0,place=0;for(const id in m){const r=cfg.roles[id];hp+=m[id]*r.hp*hpM;dps+=m[id]*hitDps(r,P,t,dmgM);place+=m[id]*r.place;}
+ // Fights already played: reference size x size factor x share. New settings: places of the wave over the mean place of an elf.
+ const budget=w===6?(cfg.start[t-1]+4*cfg.step[t-1])/2:cfg.start[t-1]+(w-1)*cfg.step[t-1];
+ const count=Math.max(1,Math.round(cfg.legacy?M.counts[t+'|'+w]*cfg.share[n-1]*cfg.size[t-1]:budget*cfg.share[n-1]/Math.max(.05,place)));
  const cap=cfg.cap[n-1];let alive,H=hp*count,S;
  if(w===6){const b=M.boss[t+'|'+n],r=cfg.roles[b.id];H+=r.hp*hpM*b.hp;alive=Math.min(count,Math.max(0,cap-1)/Math.max(.05,place));S=alive*dps+hitDps(r,P,t,dmgM*b.dmg);}
  else{alive=Math.min(count,cap/Math.max(.05,place));S=alive*dps;}
@@ -344,7 +347,7 @@ function lnR(cfg,profile,t,w,n){
  return Math.log(Math.max(1e-9,H*S)/(pd*pe));}
 function gameConfig(){const M=D.model,roles={};
  for(const id in M.roles){const r=M.roles[id],i=M.types.indexOf(id);roles[id]={...r,from:i<0?99:M.from[i],freq:i<0?0:M.freq[i],place:1};}
- return{roles,g:.25,dmg:[...M.growth],size:[1,1,1,1,1],share:[...M.shares],cap:[...M.caps]};}
+ return{roles,g:.25,dmg:[...M.growth],size:[1,1,1,1,1],start:[2,4,6,8,10],step:[.5,1,1.5,2,2.5],legacy:true,share:[...M.shares],cap:[...M.caps]};}
 // Configuration of a row as it was played: game elves, its multipliers, its horde variant.
 function rowConfig(r){const c=JSON.parse(JSON.stringify(GAME));c.g=r.t>1?(r.hpM-1)/(r.t-1):.25;c.dmg[r.t-1]=r.dmgM;c.share[r.n-1]=r.share;c.cap[r.n-1]=r.cap;c.size[r.t-1]=r.size;
  const h=D.model.hordes[r.horde];if(h){for(const id in h)if(c.roles[id])c.roles[id].place=h[id];}return c;}
@@ -366,34 +369,48 @@ function solve(A,b){const M=A.map((r,i)=>[...r,b[i]]),n=b.length;
  return M.map((r,i)=>r[n]/r[i]);}
 function predict(cfg,profile,t,n,kind){const waves=kind==='boss'?[6]:[1,2,3,4,5];
  return waves.reduce((a,w)=>a+sig(fit.w[0]+fit.w[1]*lnR(cfg,profile,t,w,n)+fit.w[2]*(w===6?1:0)),0)/waves.length;}
+const fmt=v=>String(Math.round(v*100)/100).replace('.',',');
+// Places of each wave (before the horde share, then for 1 to 4 players) and the elves expected, tier by tier.
+function recap(cfg){
+ for(let t=1;t<=5;t++){
+  const mx=mix(cfg,t);let place=0;for(const id in mx)place+=mx[id]*cfg.roles[id].place;place=Math.max(.05,place);
+  const d0=cfg.start[t-1],m0=cfg.step[t-1],bud=(w,part,boss)=>boss?(d0+4*m0)/2*part:(d0+(w-1)*m0)*part;
+  const cell=pl=>fmt(pl)+' (≈'+Math.max(1,Math.round(pl/place))+')';
+  const row=$('det'+(t-1)),open=row.style.display!=='none',s=cfg.share;
+  document.querySelector('button.bascule[data-t="'+(t-1)+'"]').textContent=(open?'▾ ':'▸ ')+'1 joueur : '+fmt(bud(1,s[0]))+' à '+fmt(bud(5,s[0]))+' • 4 joueurs : '+fmt(bud(1,s[3]))+' à '+fmt(bud(5,s[3]));
+  let h='';
+  if(open){h='<table class="mini"><tr><th></th><th>Vague 1</th><th>Vague 2</th><th>Vague 3</th><th>Vague 4</th><th>Vague 5</th><th>Escorte du boss</th></tr>';
+   for(let j=0;j<4;j++)h+='<tr><td>'+(j+1)+' joueur'+(j?'s':'')+'</td>'+[1,2,3,4,5].map(w=>'<td>'+cell(bud(w,s[j]))+'</td>').join('')+'<td>'+cell(bud(0,s[j],true))+'</td></tr>';
+   h+='</table>';}
+  row.firstElementChild.innerHTML=h;}}
 const ROWS=[['hp','PV',1],['dmg','Dégâts',.5],['attack','Cadence',.05],['from','Dès le tier',1],['freq','Fréquence',1],['place','Place',.05]];
 function buildInputs(){
  const M=D.model,G=GAME;
- const row=(label,id,min,max,step,v)=>'<div class="row"><span>'+label+'</span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"><input type="number" class="val" id="v-'+id+'" data-for="'+id+'" data-scale="1" step="'+step+'"></div>';
- $('dmgs').innerHTML=G.dmg.map((v,i)=>row('Tier '+(i+1),'d'+i,.5,4,.05,v)).join('');
- $('shares').innerHTML=G.share.map((v,i)=>row((i+1)+' joueur'+(i?'s':''),'p'+i,.1,2.5,.01,v)).join('');
- $('caps').innerHTML=G.cap.map((v,i)=>row((i+1)+' joueur'+(i?'s':''),'c'+i,1,16,1,v)).join('');
- $('sizes').innerHTML=G.size.map((v,i)=>row('Tier '+(i+1),'w'+i,.5,3,.05,v)).join('');
+ const num=(id,v,step)=>'<input type="number" id="'+id+'" step="'+step+'" min="0" value="'+v+'">';
+ $('degs').innerHTML='<tr><th></th>'+G.dmg.map((_,i)=>'<th>Tier '+(i+1)+'</th>').join('')+'</tr><tr><td>Dégâts ×</td>'+G.dmg.map((v,i)=>'<td>'+num('d'+i,v,.05)+'</td>').join('')+'</tr>';
+ $('joueurs').innerHTML='<tr><th></th><th>Part de la horde</th><th>Lutins en même temps (places)</th></tr>'+G.share.map((v,i)=>'<tr><td>'+(i+1)+' joueur'+(i?'s':'')+'</td><td>'+num('p'+i,v,.01)+'</td><td>'+num('c'+i,G.cap[i],1)+'</td></tr>').join('');
+ $('tiers').innerHTML='<tr><th></th><th>Places 1re vague</th><th>+ par vague</th><th>Vagues (places, lutins ≈)</th></tr>'+G.start.map((v,i)=>'<tr><td>Tier '+(i+1)+'</td><td>'+num('s'+i,v,.25)+'</td><td>'+num('m'+i,G.step[i],.05)+'</td><td style="text-align:left"><button class="bascule" data-t="'+i+'"></button></td></tr><tr id="det'+i+'" style="display:none"><td colspan="4"></td></tr>').join('');
+ document.querySelectorAll('button.bascule').forEach(b=>b.onclick=()=>{const r=$('det'+b.dataset.t);r.style.display=r.style.display==='none'?'':'none';draw();});
+ $('dev-tout').onclick=()=>{for(let i=0;i<5;i++)$('det'+i).style.display='';draw();};
+ $('dev-rien').onclick=()=>{for(let i=0;i<5;i++)$('det'+i).style.display='none';draw();};
  const order=[...M.types,...Object.keys(M.roles).filter(id=>!M.types.includes(id))];
  $('roles').innerHTML=order.map(id=>{const r=G.roles[id],boss=r.boss;
   const cell=(k,v,step)=>'<td><input type="number" data-role="'+id+'" data-key="'+k+'" step="'+step+'" min="0" value="'+v+'"'+(boss&&['from','freq','place'].includes(k)?' disabled':'')+'></td>';
   return '<tr><td>'+M.labels[id]+(boss?' (boss)':'')+'</td>'+cell('hp',r.hp,1)+cell('dmg',r.dmg,.5)+cell('attack',(r.attack/20).toFixed(2),.05)
    +cell('from',boss?'—':r.from,1)+cell('freq',boss?'—':r.freq,1)+cell('place',boss?'1':r.place,.05)+'<td id="share-'+id+'">—</td></tr>';}).join('');
- // A typed value moves its slider (widening the slider if the value is outside it), then the curve is redrawn.
- document.querySelectorAll('input.val').forEach(e=>e.addEventListener('input',()=>{const r=$(e.dataset.for),v=+e.value/+e.dataset.scale;
-  if(e.value===''||!isFinite(v))return;if(v>+r.max)r.max=v;if(v<+r.min)r.min=v;r.value=v;}));
  document.querySelectorAll('input').forEach(e=>e.addEventListener('input',draw));
 }
 function readConfig(){const c=JSON.parse(JSON.stringify(GAME));
- c.g=+$('g').value;c.dmg=c.dmg.map((_,i)=>+$('d'+i).value);c.share=c.share.map((_,i)=>+$('p'+i).value);c.cap=c.cap.map((_,i)=>+$('c'+i).value);c.size=c.size.map((_,i)=>+$('w'+i).value);
+ c.g=+$('g').value;c.dmg=c.dmg.map((_,i)=>+$('d'+i).value);c.share=c.share.map((_,i)=>+$('p'+i).value);c.cap=c.cap.map((_,i)=>+$('c'+i).value);c.start=c.start.map((_,i)=>+$('s'+i).value);c.step=c.step.map((_,i)=>+$('m'+i).value);c.legacy=false;
  document.querySelectorAll('input[data-role]').forEach(e=>{if(e.disabled)return;const r=c.roles[e.dataset.role],k=e.dataset.key,v=+e.value;
   if(!isFinite(v))return;r[k]=k==='attack'?Math.max(1,v*20):v;
   const base=GAME.roles[e.dataset.role][k],now=k==='attack'?v*20:v;e.classList.toggle('changed',Math.abs(now-base)>1e-6);});
  return c;}
 function draw(){
  const profile=$('profile').value,kind=$('kind').value,cfg=readConfig(),rows=selected();
- // The number boxes show the slider values, except the one being typed in.
- document.querySelectorAll('input.val').forEach(e=>{if(e!==document.activeElement)e.value=+(+$(e.dataset.for).value*+e.dataset.scale).toFixed(2);});
+ const mark=(id,base)=>$(id).classList.toggle('changed',Math.abs(+$(id).value-base)>1e-6);
+ mark('g',.25);GAME.dmg.forEach((v,i)=>mark('d'+i,v));GAME.share.forEach((v,i)=>mark('p'+i,v));GAME.cap.forEach((v,i)=>mark('c'+i,v));GAME.start.forEach((v,i)=>mark('s'+i,v));GAME.step.forEach((v,i)=>mark('m'+i,v));
+ recap(cfg);
  const m5=mix(cfg,5);for(const id in cfg.roles){const e=$('share-'+id);if(e)e.textContent=cfg.roles[id].boss?'—':pct(m5[id]||0);}
  fit=fitModel(rows,profile);
  const st=stats(rows,kind),showSim=profile==='standard';
@@ -424,6 +441,7 @@ function save(){const v={};document.querySelectorAll('main input:not(.val)').for
  try{localStorage.setItem(KEY,JSON.stringify(v));}catch(err){$('saved').textContent='Ce navigateur refuse de garder les réglages : copie-les avant de fermer la page.';}}
 function restore(){let v;try{v=JSON.parse(localStorage.getItem(KEY)||'null');}catch(err){v=null;}if(!v)return;
  document.querySelectorAll('main input:not(.val)').forEach(e=>{const k=inputKey(e);if(e.type==='range'&&v['>'+e.id]){const [a,b]=v['>'+e.id].split('|');e.min=a;e.max=b;}if(!e.disabled&&k in v)e.value=v[k];});
+ for(let i=0;i<5;i++)if(('w'+i) in v&&!(('s'+i) in v)){const f=+v['w'+i]||1;$('s'+i).value=+(2*(i+1)*f).toFixed(3);$('m'+i).value=+((i+1)/2*f).toFixed(3);}
  for(const id of ['config','profile','kind'])if(v['@'+id]&&[...$(id).options].some(o=>o.value===v['@'+id]))$(id).value=v['@'+id];}
 function summary(){
  const cfg=readConfig(),profile=$('profile').value,kind=$('kind').value,M=D.model,out=[];
@@ -433,7 +451,8 @@ function summary(){
  out.push('Hausse des PV par tier : +'+Math.round(cfg.g*100)+' % (jeu : +25 %)');
  out.push('Dégâts par tier : '+cfg.dmg.map(f).join(' / ')+' (jeu : '+GAME.dmg.map(f).join(' / ')+')');
  out.push('Part de horde 1/2/3/4 joueurs : '+cfg.share.map(f).join(' / ')+' (jeu : '+GAME.share.map(f).join(' / ')+')');
- out.push('Taille des vagues par tier : '+cfg.size.map(f).join(' / ')+' (jeu : 1 / 1 / 1 / 1 / 1)');
+ out.push('Places de la 1re vague par tier : '+cfg.start.map(f).join(' / ')+' (jeu : '+GAME.start.map(f).join(' / ')+')');
+ out.push('Places en plus par vague : '+cfg.step.map(f).join(' / ')+' (jeu : '+GAME.step.map(f).join(' / ')+')');
  out.push('Plafond 1/2/3/4 joueurs : '+cfg.cap.join(' / ')+' (jeu : '+GAME.cap.join(' / ')+')');
  const names={hp:'PV',dmg:'dégâts',attack:'cadence (s)',from:'dès le tier',freq:'fréquence',place:'place'};
  const changes=[];
@@ -458,7 +477,8 @@ function exportText(cfg){
  if(Math.abs(cfg.g-.25)>1e-6)bench+=' pv=+'+Math.round(cfg.g*100)+'%';
  if(!same(cfg.dmg,GAME.dmg))bench+=' degats='+cfg.dmg.map(v=>+v.toFixed(2)).join(',');
  if(!same(cfg.share,GAME.share))bench+=' part='+cfg.share.map(v=>+v.toFixed(2)).join(',');
- if(!same(cfg.size,GAME.size))bench+=' taille='+cfg.size.map(v=>+v.toFixed(2)).join(',');
+ if(!same(cfg.start,GAME.start))bench+=' depart='+cfg.start.map(v=>+v.toFixed(2)).join(',');
+ if(!same(cfg.step,GAME.step))bench+=' montee='+cfg.step.map(v=>+v.toFixed(3)).join(',');
  if(!same(cfg.cap,GAME.cap))bench+=' plafond='+cfg.cap.map(v=>Math.round(v)).join(',');
  let html='';
  if(!lines.length&&!bench&&!code.length)return 'Aucun réglage modifié.';
@@ -474,14 +494,14 @@ load().then(()=>{GAME=gameConfig();buildInputs();restore();
  $('copyprofile').onclick=async()=>{
   const nom=prompt('Nom du profil','Prévision '+new Date().toLocaleDateString('fr-FR'));if(!nom||!nom.trim())return;
   const cfg=readConfig(),L=['profil: '+nom.trim()],f=v=>+(+v).toFixed(2);
-  L.push('reglages.pv-par-tier='+f(cfg.g),'reglages.degats-par-tier='+cfg.dmg.map(f).join(','),'reglages.taille-vagues='+cfg.size.map(f).join(','),
+  L.push('reglages.pv-par-tier='+f(cfg.g),'reglages.degats-par-tier='+cfg.dmg.map(f).join(','),'reglages.vagues-depart='+cfg.start.map(f).join(','),'reglages.vagues-montee='+cfg.step.map(v=>+(+v).toFixed(3)).join(','),
    'reglages.part-horde='+cfg.share.map(f).join(','),'reglages.plafond='+cfg.cap.map(v=>Math.round(v)).join(','));
   for(const id in cfg.roles){const r=cfg.roles[id];L.push('lutins.'+id+'.pv='+f(r.hp),'lutins.'+id+'.degats='+f(r.dmg),'lutins.'+id+'.cadence='+f(r.attack/20));
    if(!r.boss)L.push('lutins.'+id+'.apparition='+Math.round(r.from),'lutins.'+id+'.frequence='+Math.round(r.freq),'lutins.'+id+'.place='+f(r.place));}
   const text=L.join('\\n'),box=$('summary');box.textContent=text;box.style.display='block';
   try{await navigator.clipboard.writeText(text);$('saved').textContent='Profil copié : colle-le dans « Importer » de l'+"'"+'onglet Lutins de la page d'+"'"+'administration du serveur.';}
   catch(err){$('saved').textContent='Copie automatique impossible : sélectionne le texte ci-dessous et copie-le.';}};
- $('reset').onclick=()=>{$('g').value=.25;GAME.dmg.forEach((v,i)=>$('d'+i).value=v);GAME.share.forEach((v,i)=>$('p'+i).value=v);GAME.cap.forEach((v,i)=>$('c'+i).value=v);GAME.size.forEach((v,i)=>$('w'+i).value=v);
+ $('reset').onclick=()=>{$('g').value=.25;GAME.dmg.forEach((v,i)=>$('d'+i).value=v);GAME.share.forEach((v,i)=>$('p'+i).value=v);GAME.cap.forEach((v,i)=>$('c'+i).value=v);GAME.start.forEach((v,i)=>$('s'+i).value=v);GAME.step.forEach((v,i)=>$('m'+i).value=v);
   document.querySelectorAll('input[data-role]').forEach(e=>{if(e.disabled)return;const r=GAME.roles[e.dataset.role],k=e.dataset.key;e.value=k==='attack'?(r.attack/20).toFixed(2):r[k];});draw();};
  draw();});
 </script></body></html>
