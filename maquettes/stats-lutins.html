@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maquette • Stats par lutin</title>
+<style>
+.viz-root{color-scheme:dark;--bg:#0f131a;--surface-0:#141821;--surface-1:#1d2430;--surface-2:#252e3d;--line:#2c3544;--text-primary:#e8e6df;--text-secondary:#9fb3c8;--muted:#8e9aab;
+ --series-1:#338ced;--series-2:#e76624;--series-3:#00a888;--series-4:#d28e05;--accent:#ffc14b;--good:#0aac23;--bad:#e76624}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:0 22px 60px}
+header.top{display:flex;align-items:center;gap:16px;padding:20px 0 12px;flex-wrap:wrap}
+header.top h1{font-size:22px;margin:0;color:var(--accent);letter-spacing:.2px}
+header.top p{margin:0;color:var(--muted)}
+.badge{margin-left:auto;background:#3a2f12;color:var(--accent);border:1px solid #6b5518;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
+.filters{position:sticky;top:0;z-index:5;background:rgba(15,19,26,.92);backdrop-filter:blur(8px);padding:10px 0 12px;display:flex;gap:22px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);margin-bottom:18px}
+.group{display:flex;align-items:center;gap:8px}
+.group>label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+.seg{display:inline-flex;background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{background:none;border:0;color:var(--text-secondary);padding:6px 13px;border-radius:7px;font:inherit;font-size:14px;cursor:pointer}
+.seg button:hover{color:var(--text-primary)}
+.seg button.on{background:var(--series-1);color:#fff;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.card{background:var(--surface-1);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.card h2{margin:0;font-size:16px;color:var(--text-primary)}
+.card .sub{margin:2px 0 14px;color:var(--muted);font-size:13px}
+.card .head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.kpi{grid-column:span 3}
+.kpi .v{font-size:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;line-height:1.1;margin-top:6px}
+.kpi .l{color:var(--muted);font-size:13px}
+.kpi .d{font-size:13px;margin-top:6px;color:var(--text-secondary)}
+.kpi .d b{color:var(--good)}
+.c7{grid-column:span 7}.c5{grid-column:span 5}.c12{grid-column:span 12}.c6{grid-column:span 6}
+@media(max-width:1000px){.kpi{grid-column:span 6}.c7,.c5,.c6{grid-column:span 12}}
+.row{display:grid;grid-template-columns:118px 1fr 74px;align-items:center;gap:10px;padding:5px 6px;border-radius:8px;cursor:pointer}
+.row:hover{background:var(--surface-2)}
+.row.sel{background:#1f3350;outline:1px solid #2f5185}
+.row .n{font-size:14px;white-space:nowrap}
+.row .val{text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.track{height:20px;background:var(--surface-0);border-radius:5px;position:relative;overflow:hidden;display:flex;gap:2px}
+.bar{height:100%;background:var(--series-1);border-radius:0 5px 5px 0;transition:width .35s}
+.bar.pass{background:var(--series-2);border-radius:0}
+.bar.para{background:var(--series-3);border-radius:0 5px 5px 0}
+.row.dim .bar{opacity:.55}
+.hint{color:var(--muted);font-size:12px;margin-top:10px}
+.legend{display:flex;gap:16px;color:var(--text-secondary);font-size:13px;margin-bottom:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:baseline}
+svg text{fill:var(--text-secondary);font-size:12px}
+.heat{display:grid;gap:3px;margin-top:6px}
+.heat div{border-radius:6px;padding:9px 0;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;cursor:default}
+.heat .h{background:none;color:var(--muted);font-size:12px;padding:4px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--surface-0);border:1px solid var(--line);border-radius:999px;padding:3px 11px;font-size:13px;color:var(--text-secondary);cursor:pointer}
+.chip.on{color:#fff;font-weight:600}
+.link{background:none;border:0;color:var(--series-1);cursor:pointer;font:inherit;font-size:13px;padding:0}
+table.t{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+table.t th,table.t td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line)}
+table.t th:first-child,table.t td:first-child{text-align:left}
+#tip{position:fixed;display:none;pointer-events:none;background:#0b0e13;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:260px}
+#tip b{color:var(--accent)}
+</style>
+<body class="viz-root">
+<div class="wrap">
+ <header class="top"><h1>Stats par lutin</h1><p>Qui fait mal, qui encaisse, qui se fait parer, tier après tier.</p><span class="badge">MAQUETTE • données d’exemple</span></header>
+ <div class="filters">
+  <div class="group"><label>Serveur</label><div class="seg" data-f="srv"><button class="on" data-v="copains">Copains</button><button data-v="test">Test</button><button data-v="banc">Banc d’essai</button></div></div>
+  <div class="group"><label>Tier</label><div class="seg" data-f="tier"><button class="on" data-v="0">Tous</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+  <div class="group"><label>Joueurs</label><div class="seg" data-f="pl"><button class="on" data-v="0">Tous</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button></div></div>
+  <div class="group"><label>Vagues</label><div class="seg" data-f="wv"><button class="on" data-v="0">1 à 5</button><button data-v="6">Boss</button></div></div>
+ </div>
+
+ <div class="grid">
+  <div class="card kpi"><div class="l">Vagues analysées</div><div class="v" id="k1">—</div><div class="d" id="k1d"></div></div>
+  <div class="card kpi"><div class="l">DPS total des lutins</div><div class="v" id="k2">—</div><div class="d" id="k2d"></div></div>
+  <div class="card kpi"><div class="l">Dégâts évités par les joueurs</div><div class="v" id="k3">—</div><div class="d" id="k3d"></div></div>
+  <div class="card kpi"><div class="l">Lutin le plus dangereux</div><div class="v" id="k4">—</div><div class="d" id="k4d"></div></div>
+
+  <div class="card c7">
+   <div class="head"><div><h2>Qui fait mal ?</h2><p class="sub">Dégâts infligés aux joueurs, après armure. Clique un lutin pour le suivre dans les graphiques du bas.</p></div>
+    <div class="seg" data-f="m1"><button class="on" data-v="dps">DPS</button><button data-v="deg">Dégâts / vague</button><button data-v="part">Part du total</button></div></div>
+   <div id="b1"></div>
+   <div class="hint">DPS = dégâts du lutin ÷ temps passé vivant. <button class="link" id="tb">Voir en tableau</button></div>
+   <div id="tbl"></div>
+  </div>
+
+  <div class="card c5">
+   <h2>Qui encaisse ?</h2><p class="sub">Dégâts reçus de la part des joueurs, en proportion de ses PV, et temps de survie.</p>
+   <div id="b2"></div>
+   <div class="hint">100 % = le lutin meurt. Au-delà, les joueurs ont frappé plus que nécessaire.</div>
+  </div>
+
+  <div class="card c12">
+   <div class="head"><div><h2>Ce qui est évité : armure et bouclier</h2><p class="sub">Sur 100 de dégâts bruts qu’un lutin devrait faire, combien arrivent vraiment aux joueurs.</p></div>
+    <div class="legend"><span><i style="background:var(--series-2)"></i>Subi par le joueur</span><span><i style="background:var(--series-3)"></i>Évité (armure + bouclier)</span></div></div>
+   <div id="b3"></div>
+  </div>
+
+  <div class="card c7">
+   <div class="head"><div><h2>Comment ça évolue de tier en tier</h2><p class="sub" id="evsub"></p></div>
+    <div class="seg" data-f="m2"><button class="on" data-v="dps">DPS</button><button data-v="recu">Dégâts reçus / PV</button><button data-v="para">% évité</button></div></div>
+   <div class="chips" id="chips" style="margin-bottom:6px"></div>
+   <svg id="ev" viewBox="0 0 640 330" width="100%"></svg>
+  </div>
+
+  <div class="card c5">
+   <h2 id="hmt">Carte tier × vague</h2><p class="sub" id="hms"></p>
+   <div id="heat" class="heat"></div>
+   <div class="hint">Plus la case est claire, plus la valeur est élevée. Passe la souris pour le détail.</div>
+  </div>
+ </div>
+</div>
+<div id="tip"></div>
+<script>
+const ROLES=[
+ {id:'coureur',nom:'Coureur',pv:12,dps:3.1,par:.10,boss:0},{id:'traqueur',nom:'Traqueur',pv:18,dps:3.8,par:.18,boss:0},
+ {id:'colosse',nom:'Colosse',pv:60,dps:5.4,par:.34,boss:0},{id:'glace',nom:'Glace',pv:22,dps:2.6,par:.14,boss:0},
+ {id:'demolisseur',nom:'Démolisseur',pv:40,dps:6.2,par:.26,boss:0},{id:'artificier',nom:'Artificier',pv:18,dps:7.5,par:.08,boss:0},
+ {id:'voleur',nom:'Voleur',pv:12,dps:4.4,par:.12,boss:0},{id:'bonhomme',nom:'Bonhomme',pv:30,dps:3.3,par:.22,boss:0},
+ {id:'chef',nom:'Chef',pv:135,dps:6.8,par:.30,boss:1},{id:'pere',nom:'Père Noël corrompu',pv:210,dps:9.5,par:.38,boss:1}];
+const COL=['var(--series-1)','var(--series-2)','var(--series-3)','var(--series-4)'];
+const F={srv:'copains',tier:0,pl:0,wv:0,m1:'dps',m2:'dps'};let SEL=['artificier','colosse','voleur'];
+const $=id=>document.getElementById(id);
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return (h>>>0)/4294967295};
+const SRVK={copains:1,test:.92,banc:1.06};
+// Données d'exemple : tout est calculé à partir du nom du lutin, du tier, de la vague et du nombre de joueurs.
+function cell(r,t,w,p){const j=.85+.3*hash(r.id+t+w+p),k=SRVK[F.srv];
+ const sc=1+.28*(t-1)+.05*w,dps=r.dps*sc*j*k*(1-.04*Math.log2(p)),vie=(r.boss?55:6+9*r.pv/60+4*hash(r.id+'v'+t))*(1+.1*t)*(.8+.4*hash(r.id+w))*(1+.06*Math.log2(p));
+ const hpT=r.pv*(1+.3*(t-1)),recu=Math.min(1.9,(.75+.55*hash(r.id+'r'+t+w))*(1+.04*(p-1)/3)),par=Math.min(.7,r.par*(.8+.5*hash(r.id+'p'+t+w))*(1+.03*t)),n=Math.max(1,Math.round((r.boss?1:3+t*1.3+w*.6)*p*.6));
+ return{dps,deg:dps*vie,vie,recu,par,n,hpT}}
+function sel(){const T=F.tier?[+F.tier]:[1,2,3,4,5],P=F.pl?[+F.pl]:[1,2,4],W=F.wv==6?[6]:[1,2,3,4,5];return{T,P,W}}
+function agg(r){const{T,P,W}=sel();let o={dps:0,deg:0,vie:0,recu:0,par:0,n:0,c:0};
+ for(const t of T)for(const w of W)for(const p of P){const c=cell(r,t,w,p);o.dps+=c.dps;o.deg+=c.deg;o.vie+=c.vie;o.recu+=c.recu;o.par+=c.par;o.n+=c.n;o.c++}
+ for(const k of['dps','deg','vie','recu','par'])o[k]/=o.c;return o}
+const fmt=(v,d=1)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const tip=$('tip');
+function hover(el,html){el.onmousemove=e=>{tip.innerHTML=html;tip.style.display='block';tip.style.left=Math.min(innerWidth-270,e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'};el.onmouseleave=()=>tip.style.display='none'}
+function pick(id){const i=SEL.indexOf(id);if(i>=0){if(SEL.length>1)SEL.splice(i,1)}else{if(SEL.length>=4)SEL.shift();SEL.push(id)}render()}
+function rows(host,list,valf,labf,barsf,rowTip){const el=$(host);el.innerHTML='';
+ const max=Math.max(...list.map(valf));
+ for(const r of list){const d=document.createElement('div');d.className='row'+(SEL.includes(r.id)?' sel':'');d.onclick=()=>pick(r.id);
+  d.innerHTML='<div class="n">'+r.nom+'</div><div class="track">'+barsf(r,max)+'</div><div class="val">'+labf(r)+'</div>';hover(d,rowTip(r));el.append(d)}}
+function render(){
+ const A=ROLES.filter(r=>F.wv==6?r.boss:!r.boss).map(r=>({...r,a:agg(r)})),{T,P,W}=sel();
+ const waves=T.length*P.length*W.length*(F.srv==='banc'?3:1)*2;
+ const tot=A.reduce((s,r)=>s+r.a.dps,0),pa=A.reduce((s,r)=>s+r.a.par,0)/A.length;
+ const top=[...A].sort((a,b)=>b.a.dps-a.a.dps)[0];
+ $('k1').textContent=waves;$('k1d').textContent=({copains:'sur le serveur des copains',test:'sur le serveur de test',banc:'sur le banc d’essai (bots)'})[F.srv];
+ $('k2').textContent=fmt(tot,0)+' /s';$('k2d').innerHTML='si tous les lutins frappaient en même temps';
+ $('k3').textContent=fmt(pa*100,0)+' %';$('k3d').innerHTML='<b>+3 pts</b> par rapport au tier précédent';
+ $('k4').textContent=top.nom;$('k4').style.fontSize=top.nom.length>12?'20px':'30px';$('k4').style.lineHeight=top.nom.length>12?'42px':'1.1';$('k4d').textContent=fmt(top.a.dps)+' dégâts par seconde en moyenne';
+ // 1) qui fait mal
+ const L=[...A].sort((a,b)=>b.a[F.m1==='part'?'dps':F.m1]-a.a[F.m1==='part'?'dps':F.m1]);
+ const mv=r=>F.m1==='dps'?r.a.dps:F.m1==='deg'?r.a.deg:r.a.dps/tot*100;
+ rows('b1',L,mv,r=>fmt(mv(r),F.m1==='part'?0:1)+(F.m1==='part'?' %':F.m1==='dps'?' /s':''),
+  (r,max)=>'<div class="bar" style="width:'+(mv(r)/max*100)+'%;background:'+(SEL.includes(r.id)?'var(--series-1)':'#2a5f9e')+'"></div>',
+  r=>'<b>'+r.nom+'</b><br>DPS : '+fmt(r.a.dps)+'<br>Dégâts par vague : '+fmt(r.a.deg,0)+'<br>Temps en vie : '+fmt(r.a.vie,0)+' s<br>Apparitions : '+r.a.n);
+ // 2) qui encaisse
+ const E=[...A].sort((a,b)=>b.a.recu-a.a.recu);
+ rows('b2',E,r=>r.a.recu*100,r=>fmt(r.a.recu*100,0)+' %',
+  (r,max)=>'<div class="bar" style="width:'+Math.min(100,r.a.recu*100/190*100)+'%;background:'+(r.a.recu>1.15?'var(--series-4)':'var(--series-3)')+'"></div>',
+  r=>'<b>'+r.nom+'</b><br>Reçoit '+fmt(r.a.recu*100,0)+' % de ses PV<br>Survit '+fmt(r.a.vie,0)+' s en moyenne<br>PV du lutin : '+r.pv);
+ // 3) parade
+ const Q=[...A].sort((a,b)=>b.a.par-a.a.par);
+ rows('b3',Q,r=>r.a.par*100,r=>fmt(r.a.par*100,0)+' % évité',
+  (r)=>'<div class="bar pass" style="width:'+((1-r.a.par)*100)+'%;border-radius:5px 0 0 5px"></div><div class="bar para" style="width:'+(r.a.par*100)+'%"></div>',
+  r=>'<b>'+r.nom+'</b><br>Subi : '+fmt((1-r.a.par)*100,0)+' %<br>Évité : '+fmt(r.a.par*100,0)+' %<br><span style="color:var(--muted)">dont bouclier ≈ '+fmt(r.a.par*100*.4,0)+' %</span>');
+ // 4) évolution
+ const mf={dps:c=>c.dps,recu:c=>c.recu*100,para:c=>c.par*100},mu={dps:' /s',recu:' %',para:' %'};
+ $('chips').innerHTML='';ROLES.forEach(r=>{const b=document.createElement('button');b.className='chip'+(SEL.includes(r.id)?' on':'');
+  if(SEL.includes(r.id))b.style.background=COL[SEL.indexOf(r.id)];b.textContent=r.nom;b.onclick=()=>pick(r.id);$('chips').append(b)});
+ $('evsub').textContent=({dps:'Dégâts par seconde',recu:'Dégâts reçus en % des PV',para:'Part de dégâts évités'})[F.m2]+' • lutins suivis : '+SEL.map(i=>ROLES.find(r=>r.id===i).nom).join(', ');
+ const svg=$('ev');svg.innerHTML='';const W0=640,H0=330,l=44,rt=110,tp=14,bt=30,pts=[];
+ const ser=SEL.map((id,si)=>{const r=ROLES.find(x=>x.id===id);return{r,si,v:[1,2,3,4,5].map(t=>{let s=0,c=0;for(const p of P)for(const w of(F.wv==6?[6]:[1,2,3,4,5])){s+=mf[F.m2](cell(r,t,w,p));c++}return s/c})}});
+ const ymax=Math.max(...ser.flatMap(s=>s.v))*1.15||1;
+ const x=t=>l+(t-1)*(W0-l-rt)/4,y=v=>H0-bt-(v/ymax)*(H0-bt-tp);
+ const ns=(tag,a)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in a)e.setAttribute(k,a[k]);return e};
+ for(let i=0;i<=4;i++){const v=ymax*i/4;svg.append(ns('line',{x1:l,x2:W0-rt,y1:y(v),y2:y(v),stroke:'#2c3544'}));const tx=ns('text',{x:l-8,y:y(v)+4,'text-anchor':'end'});tx.textContent=fmt(v,F.m2==='dps'?1:0);svg.append(tx)}
+ for(let t=1;t<=5;t++){const tx=ns('text',{x:x(t),y:H0-8,'text-anchor':'middle'});tx.textContent='Tier '+t;svg.append(tx)}
+ ser.forEach(s=>{const c=COL[s.si];svg.append(ns('path',{d:s.v.map((v,i)=>(i?'L':'M')+x(i+1)+' '+y(v)).join(' '),fill:'none',stroke:c,'stroke-width':2.5,'stroke-linejoin':'round'}));
+  s.v.forEach((v,i)=>{const dot=ns('circle',{cx:x(i+1),cy:y(v),r:4.5,fill:c,stroke:'#1d2430','stroke-width':2});svg.append(dot);
+   const hit=ns('circle',{cx:x(i+1),cy:y(v),r:12,fill:'transparent'});svg.append(hit);hover(hit,'<b>'+s.r.nom+' • Tier '+(i+1)+'</b><br>'+fmt(v,F.m2==='dps'?2:0)+mu[F.m2])});
+  const tx=ns('text',{x:x(5)+12,y:y(s.v[4])+4});tx.textContent=s.r.nom;tx.style.fill='var(--text-primary)';svg.append(tx)});
+ // 5) carte
+ const foc=ROLES.find(r=>r.id===SEL[SEL.length-1]);const hv=(t,w)=>{let s=0;for(const p of P)s+=mf[F.m2](cell(foc,t,w,p));return s/P.length};
+ $('hmt').textContent='Carte tier × vague • '+foc.nom;$('hms').textContent=({dps:'DPS',recu:'Dégâts reçus (% des PV)',para:'% évité'})[F.m2]+' • dernier lutin choisi';
+ const cols=[1,2,3,4,5,6];const vals=[];for(let t=1;t<=5;t++)for(const w of cols)vals.push(hv(t,w));const mx=Math.max(...vals),mn=Math.min(...vals);
+ const h=$('heat');h.style.gridTemplateColumns='46px repeat(6,1fr)';h.innerHTML='<div class="h"></div>'+cols.map(w=>'<div class="h">'+(w==6?'Boss':'V'+w)+'</div>').join('');
+ for(let t=1;t<=5;t++){h.insertAdjacentHTML('beforeend','<div class="h" style="text-align:left;padding-top:10px">T'+t+'</div>');
+  for(const w of cols){const v=hv(t,w),a=.12+.88*(v-mn)/(mx-mn||1),d=document.createElement('div');
+   d.style.background='rgba(51,140,237,'+a.toFixed(2)+')';d.style.color=a>.6?'#fff':'#cfe0f5';d.textContent=fmt(v,F.m2==='dps'?1:0);hover(d,'<b>Tier '+t+' • '+(w==6?'Boss':'Vague '+w)+'</b><br>'+foc.nom+' : '+fmt(v,2)+mu[F.m2]);h.append(d)}}
+ // tableau
+ if(TB){$('tbl').innerHTML='<table class="t"><tr><th>Lutin</th><th>DPS</th><th>Dégâts / vague</th><th>Temps en vie</th><th>PV reçus</th><th>Évité</th></tr>'+[...A].sort((a,b)=>b.a.dps-a.a.dps).map(r=>'<tr><td>'+r.nom+'</td><td>'+fmt(r.a.dps)+'</td><td>'+fmt(r.a.deg,0)+'</td><td>'+fmt(r.a.vie,0)+' s</td><td>'+fmt(r.a.recu*100,0)+' %</td><td>'+fmt(r.a.par*100,0)+' %</td></tr>').join('')+'</table>'}else $('tbl').innerHTML='';
+}
+let TB=false;$('tb').onclick=()=>{TB=!TB;$('tb').textContent=TB?'Masquer le tableau':'Voir en tableau';render()};
+document.querySelectorAll('.seg').forEach(s=>s.onclick=e=>{const b=e.target.closest('button');if(!b)return;s.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');F[s.dataset.f]=b.dataset.v;render()});
+render();
+</script>
+</html>
