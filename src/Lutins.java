@@ -18,6 +18,10 @@ import org.bukkit.inventory.*;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.*;
+import com.destroystokyo.paper.entity.ai.Goal;
+import com.destroystokyo.paper.entity.ai.GoalKey;
+import com.destroystokyo.paper.entity.ai.GoalType;
+import com.destroystokyo.paper.entity.ai.VanillaGoal;
 import net.kyori.adventure.text.Component;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
@@ -29,16 +33,14 @@ public final class Lutins extends JavaPlugin implements Listener {
         // Ranged elves are skeletons: their bow AI keeps its distance. The bow is replaced by gifts or potions.
         GLACE("Lutin de glace","glace","glace",Skeleton.class,Material.LIGHT_BLUE_WOOL,.93,18,.25,2),
         ARTIFICIER("Artificier","artificier","artificier",Skeleton.class,Material.YELLOW_WOOL,.85,16,.25,4),
-        VOLEUR("Voleur","voleur","voleur",Zombie.class,Material.BLACK_WOOL,.8,12,.33,2),
+        ASSASSIN("Assassin","voleur","voleur",Zombie.class,Material.BLACK_WOOL,.8,12,.37,7),
         DEMOLISSEUR("Démolisseur","demolisseur","demolisseur",Zombie.class,Material.ORANGE_WOOL,1.1,40,.22,6),
         // Vanilla snow golem look: the game cannot dress it without a client mod.
         BONHOMME("Bonhomme de neige","bonhomme",null,Snowman.class,Material.SNOW_BLOCK,1.3,30,.25,3),
         // Bosses: the Chef for tiers 1 to 4, the corrupted Santa for the final tier.
         CHEF("Chef des lutins","chef","colosse",Zombie.class,Material.WITHER_SKELETON_SKULL,1.5,120,.23,8),
         PERENOEL("Père Noël corrompu","perenoel","perenoel",Zombie.class,Material.CAKE,1.6,300,.24,12);
-        static final List<Role> REGULAR=List.of(COUREUR,TRAQUEUR,COLOSSE,GLACE,ARTIFICIER,VOLEUR,DEMOLISSEUR,BONHOMME);
-        /** The three original elves keep their row in the HUD. */
-        static final List<Role> HUD=List.of(COUREUR,TRAQUEUR,COLOSSE);
+        static final List<Role> REGULAR=List.of(COUREUR,TRAQUEUR,COLOSSE,GLACE,ARTIFICIER,ASSASSIN,DEMOLISSEUR,BONHOMME);
         final String label,id,model;
         final Class<? extends Mob> type;
         final Material icon;
@@ -53,7 +55,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             return null;
         }
     }
-    // Base health and damage, editable in /lutins-admin, before the tier multiplier.
+    // Base health and damage, editable in /lutins, before the tier multiplier.
     private double baseHp(Role r){return getConfig().getDouble("lutins."+r.id+".pv",r.hp);}
     private double baseDamage(Role r){return getConfig().getDouble("lutins."+r.id+".degats",r.damage);}
     private static String decimal(double v){
@@ -72,7 +74,6 @@ public final class Lutins extends JavaPlugin implements Listener {
     @Override public void onEnable(){
         saveDefaultConfig();
         hudWidth=new NamespacedKey(this,"hud_width");
-        hudHeight=new NamespacedKey(this,"hud_height");
         String name=getConfig().getString("monde","");
         world=name.isBlank()?Bukkit.getWorlds().getFirst():Bukkit.getWorld(name);
         if(world==null) throw new IllegalStateException("Monde absent : "+name);
@@ -85,6 +86,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         waveKey=new NamespacedKey(this,"wave");
         damageKey=new NamespacedKey(this,"degats");
         giftKey=new NamespacedKey(this,"cadeau");
+        assassinHiddenKey=new NamespacedKey(this,"assassin_hidden");
+        testArmorKey=new NamespacedKey(this,"test_armor");
         clock=new WaveClock(getConfig().getInt("groupe",3),getConfig().getInt("intervalle",120),
             getConfig().getInt("duree-max",90),getConfig().getBoolean("vagues-actives",true));
         clock.stopped=!clock.enabled && getConfig().getBoolean("vagues-arretees",false);
@@ -127,6 +130,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         url="http://"+ip+":"+port+"/lutins.zip";
     }
     @Override public void onDisable(){
+        for(var session:List.copyOf(previews.values()))clearPreview(session);
         for(var p:Bukkit.getOnlinePlayers())if(p.getOpenInventory().getTopInventory().getHolder() instanceof AdminMenu)p.closeInventory();
         if(http!=null)http.stop(0);
         if(bossBar!=null)bossBar.removeAll();
@@ -138,11 +142,15 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     @EventHandler public void join(PlayerJoinEvent e){
         Player p=e.getPlayer();
-        // Other PCs cannot reach the loopback address: they get the same pack from the GitHub release
-        // of this version. Both files are identical, so the embedded pack hash is valid for both.
-        String from=remote(p)?"https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v"
-            +getPluginMeta().getVersion()+"/lutins.zip":url;
-        p.addResourcePack(packId,from,hash,"Accepte le pack pour voir les lutins de Noël.",true);
+        String from=url;
+        byte[] deliveredHash=hash;
+        if(remote(p)){
+            String version=getConfig().getString("pack-public-version",getPluginMeta().getVersion());
+            from="https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v"+version+"/lutins.zip";
+            if(version.equals("1.4.1"))
+                deliveredHash=HexFormat.of().parseHex("09cf3b47faae8c9fded93f78ac6a0b2ed7abfa05");
+        }
+        p.addResourcePack(packId,from,deliveredHash,"Accepte le pack pour voir les lutins de Noël.",true);
     }
     private boolean remote(Player p){
         if(!url.startsWith("http://127.0.0.1:"))return false;
@@ -165,18 +173,12 @@ public final class Lutins extends JavaPlugin implements Listener {
         stats.set(path,stats.getInt(path)+1);
         dirty=true;
     }
-    private int count(Role r,String type){return stats.getInt(r.id+"."+type);}
-    private Component summary(){
-        int a=count(Role.COUREUR,"apparus"),b=count(Role.TRAQUEUR,"apparus"),c=count(Role.COLOSSE,"apparus");
-        int all=0;
-        for(var r:Role.values())all+=count(r,"apparus");
-        return Component.text("Lutins apparus : "+all,GOLD)
-            .append(Component.text("   Coureurs "+a,RED)).append(Component.text("   Traqueurs "+b,GREEN))
-            .append(Component.text("   Colosses "+c,LIGHT_PURPLE));
-    }
     private final Set<UUID> ready=new HashSet<>();
-    private NamespacedKey hudWidth, hudHeight;
-    @EventHandler public void quit(PlayerQuitEvent e){ready.remove(e.getPlayer().getUniqueId());}
+    private NamespacedKey hudWidth;
+    @EventHandler public void quit(PlayerQuitEvent e){
+        ready.remove(e.getPlayer().getUniqueId());
+        clearPreview(previews.get(e.getPlayer().getUniqueId()));
+    }
 
     // Each line starts and ends at the action bar centre. Font ascent sets its Y.
     private Component shift(int n){
@@ -212,7 +214,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             case COLOSSE,CHEF -> 0xdd86fe;
             case GLACE -> 0x7fd3fe;
             case ARTIFICIER -> 0xfff25c;
-            case VOLEUR -> 0xc1bfd2;
+            case ASSASSIN -> 0xc1bfd2;
             case DEMOLISSEUR -> 0xff9b3d;
             case BONHOMME -> 0xfff9e7;
         };
@@ -270,52 +272,42 @@ public final class Lutins extends JavaPlugin implements Listener {
             p.sendActionBar(panel);
         }
     }
-    private void configureHud(Player p,String[] args){
-        var data=p.getPersistentDataContainer();
-        if(args.length==2 && args[1].equalsIgnoreCase("off")){
-            data.set(hudWidth,PersistentDataType.INTEGER,0);
-            p.sendActionBar(Component.empty());return;
-        }
-        if(args.length>1){
-            p.sendMessage("Position automatique. /lutins hud pour afficher ou /lutins hud off pour masquer.");return;
-        }
-        data.set(hudWidth,PersistentDataType.INTEGER,426);
-        data.set(hudHeight,PersistentDataType.INTEGER,240);
-        p.sendMessage("Tableau en haut à droite • position automatique");
+    private void configureHud(Player player,String[] args){
+        var data=player.getPersistentDataContainer();
+        boolean visible=data.getOrDefault(hudWidth,PersistentDataType.INTEGER,426)!=0;
+        if(args.length==2){
+            if(args[1].equalsIgnoreCase("on"))visible=true;
+            else if(args[1].equalsIgnoreCase("off"))visible=false;
+            else {player.sendMessage("/lutins hud [on|off]");return;}
+        }else if(args.length==1)visible=!visible;
+        else {player.sendMessage("/lutins hud [on|off]");return;}
+        data.set(hudWidth,PersistentDataType.INTEGER,visible?426:0);
+        if(!visible)player.sendActionBar(Component.empty());
+        player.sendMessage(visible?"Tableau affiché.":"Tableau masqué.");
     }
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String label,String[] args){
         var choices=new ArrayList<String>();
-        if(cmd.getName().equalsIgnoreCase("lutins-admin"))return choices;
         if(args.length==1 && sender instanceof Player p){
             choices.add("hud");
-            if(admin(p))choices.add("admin");
-            if(tester(p))choices.add("test");
-        }else if(args.length==2 && args[0].equalsIgnoreCase("hud"))choices.add("off");
+            if(admin(p))choices.add("reset-test");
+        }else if(args.length==2 && args[0].equalsIgnoreCase("hud")){
+            choices.add("on");choices.add("off");
+        }
         if(args.length>0)choices.removeIf(choice->!choice.startsWith(args[args.length-1].toLowerCase(Locale.ROOT)));
         return choices;
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
-        if(cmd.getName().equalsIgnoreCase("lutins-admin") || (args.length>0 && args[0].equalsIgnoreCase("admin"))){
-            openAdmin(sender);
+        if(args.length==0){openAdmin(sender);return true;}
+        if(args.length==1 && args[0].equalsIgnoreCase("reset-test")){
+            if(sender instanceof Player player && admin(player))resetPreview(player);
+            else sender.sendMessage("Accès réservé aux administrateurs des lutins.");
             return true;
         }
-        if(args.length>0 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p){configureHud(p,args);return true;}
-        if(args.length>0 && args[0].equalsIgnoreCase("test") && tester(sender)){
-            if(world.getDifficulty()==Difficulty.PEACEFUL){sender.sendMessage("Le mode paisible bloque les lutins.");return true;}
-            if(sender instanceof Player p && p.getWorld()==world){
-                for(var r:Role.REGULAR)spawnNear(p,r,null,false);
-            } else if(!(sender instanceof Player) && args.length==4){
-                Location pos;
-                try { pos=new Location(world,Integer.parseInt(args[1]),Integer.parseInt(args[2]),Integer.parseInt(args[3])); }
-                catch(NumberFormatException e){sender.sendMessage("Coordonnées entières requises");return true;}
-                for(var r:Role.REGULAR)spawn(pos.add(2,0,0),r,null,false);
-            }
+        if(args[0].equalsIgnoreCase("hud") && sender instanceof Player player){
+            configureHud(player,args);
+            return true;
         }
-        sender.sendMessage(summary());
-        for(var r:Role.values()){
-            int n=count(r,"apparus"),d=count(r,"morts"),g=count(r,"disparus");
-            sender.sendMessage(r.label+" | Apparus "+n+" | En vie "+(n-d-g)+" | Morts "+d+" | Disparus "+g);
-        }
+        sender.sendMessage("Commandes disponibles : /lutins hud"+(sender instanceof Player p && admin(p)?" • /lutins • /lutins reset-test":""));
         return true;
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
@@ -325,29 +317,15 @@ public final class Lutins extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled=true)
     public void convert(EntityTransformEvent e){if(role(e.getEntity())!=null)e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true,priority=EventPriority.MONITOR)
-    public void hit(EntityDamageByEntityEvent e){
-        // The thief takes the item in hand once, then runs away. Slowness is now the ice elf's job.
-        if(role(e.getDamager())!=Role.VOLEUR || !(e.getDamager() instanceof Mob thief)
-            || !(e.getEntity() instanceof Player p) || e.getFinalDamage()<=0 || thieves.containsKey(thief.getUniqueId()))return;
-        var hand=p.getInventory().getItemInMainHand();
-        if(hand.getType().isAir())return;
-        thieves.put(thief.getUniqueId(),hand.clone());
-        p.getInventory().setItemInMainHand(null);
-        thief.getEquipment().setItemInMainHand(hand.clone());
-        thief.getEquipment().setItemInMainHandDropChance(0f);
-        thief.setTarget(null);
-        thief.addPotionEffect(new PotionEffect(PotionEffectType.SPEED,20*120,1));
-        p.sendMessage(Component.text("Un lutin voleur t'a pris ",GOLD).append(hand.effectiveName())
-            .append(Component.text(" ! Tue-le avant la fin de la vague pour le récupérer.",GOLD)));
-        p.playSound(p.getLocation(),Sound.ENTITY_ITEM_PICKUP,1f,.6f);
-    }
-    @EventHandler(ignoreCancelled=true,priority=EventPriority.MONITOR)
     public void death(EntityDeathEvent e){
         var r=role(e.getEntity());
-        if(r==null || preview(e.getEntity()))return;
+        if(r==null)return;
+        if(preview(e.getEntity())){
+            e.getDrops().clear();e.setDroppedExp(0);forget(e.getEntity());return;
+        }
         change(r,"morts");
         if(members.remove(e.getEntity().getUniqueId())){waveKilled++;waveDead.merge(r,1,Integer::sum);}
-        forget(e.getEntity(),true,e);
+        forget(e.getEntity());
         if(e.getEntity().getUniqueId().equals(boss)){
             clearBoss();
             announce(r.label+" est vaincu !");
@@ -356,9 +334,11 @@ public final class Lutins extends JavaPlugin implements Listener {
     @EventHandler public void removed(EntityRemoveEvent e){
         var r=role(e.getEntity());
         var cause=e.getCause();
-        if(r==null || preview(e.getEntity()) || cause==EntityRemoveEvent.Cause.UNLOAD || cause==EntityRemoveEvent.Cause.DEATH)return;
+        if(r==null)return;
+        if(preview(e.getEntity())){forget(e.getEntity());return;}
+        if(cause==EntityRemoveEvent.Cause.UNLOAD || cause==EntityRemoveEvent.Cause.DEATH)return;
         change(r,"disparus");
-        forget(e.getEntity(),false,null);
+        forget(e.getEntity());
         // A wave member that vanishes without dying is recorded with its cause.
         if(e.getEntity().getUniqueId().equals(boss))clearBoss();
         if(members.remove(e.getEntity().getUniqueId())){
@@ -368,6 +348,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     // Health bar shown above the head as the custom name, updated on damage and healing.
     private void healthBar(LivingEntity e,Role r,double health){
+        if(r==Role.ASSASSIN && assassinHidden(e))return;
         double max=e.getAttribute(Attribute.MAX_HEALTH).getValue(),ratio=Math.clamp(health/max,0,1);
         int filled=health<=0?0:Math.max(1,(int)Math.ceil(10*ratio));
         var color=ratio>.5?GREEN:ratio>.25?YELLOW:RED;
@@ -379,8 +360,11 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.MONITOR)
     public void damaged(EntityDamageEvent e){
-        if(e.getEntity() instanceof LivingEntity l && role(l) instanceof Role r)
+        if(e.getEntity() instanceof LivingEntity l && role(l) instanceof Role r){
             healthBar(l,r,l.getHealth()-e.getFinalDamage());
+            if(preview(l) && e instanceof EntityDamageByEntityEvent hit && hit.getDamager() instanceof Player p && e.getFinalDamage()>0)
+                getLogger().info("Résistance test "+r.label+" : "+decimal(e.getFinalDamage())+" PV reçus de "+p.getName()+" | PV "+decimal(Math.max(0,l.getHealth()-e.getFinalDamage()))+"/"+decimal(l.getAttribute(Attribute.MAX_HEALTH).getValue()));
+        }
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.MONITOR)
     public void healed(EntityRegainHealthEvent e){
@@ -407,11 +391,18 @@ public final class Lutins extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
     public void friendly(EntityDamageByEntityEvent e){
         if(role(e.getEntity())!=null && source(e.getDamager())!=null)e.setCancelled(true);
+        Entity attacker=e.getDamager();
+        if(attacker instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter)attacker=shooter;
+        if(preview(attacker)){
+            var session=previewOwner(attacker);
+            if(session==null || !session.active.contains(attacker.getUniqueId()) || !session.owner.equals(e.getEntity().getUniqueId()))e.setCancelled(true);
+        }
     }
     @EventHandler(ignoreCancelled=true)
     public void splash(PotionSplashEvent e){
         if(source(e.getEntity())==null)return;
-        for(var t:e.getAffectedEntities())if(role(t)!=null)e.setIntensity(t,0);
+        PreviewSession session=e.getEntity().getShooter() instanceof Entity shooter && preview(shooter)?previewOwner(shooter):null;
+        for(var t:e.getAffectedEntities())if(role(t)!=null || (session!=null && !session.owner.equals(t.getUniqueId())))e.setIntensity(t,0);
     }
     // The snow golem does not melt in rain or in warm biomes.
     @EventHandler(ignoreCancelled=true,priority=EventPriority.LOW)
@@ -422,8 +413,12 @@ public final class Lutins extends JavaPlugin implements Listener {
     @EventHandler(ignoreCancelled=true)
     public void target(EntityTargetLivingEntityEvent e){
         var r=role(e.getEntity());
+        if(preview(e.getEntity()) && e.getTarget()!=null){
+            var session=previewOwner(e.getEntity());
+            if(session==null || !session.active.contains(e.getEntity().getUniqueId()) || !session.owner.equals(e.getTarget().getUniqueId()))e.setCancelled(true);
+            return;
+        }
         if(r==Role.BONHOMME && e.getTarget()!=null && !(e.getTarget() instanceof Player))e.setCancelled(true);
-        if(r==Role.VOLEUR && thieves.containsKey(e.getEntity().getUniqueId()) && e.getTarget()!=null)e.setCancelled(true);
     }
 
     private void attribute(LivingEntity e,Attribute a,double value){
@@ -436,6 +431,22 @@ public final class Lutins extends JavaPlugin implements Listener {
         meta.setItemModel(NamespacedKey.minecraft(model));
         stack.setItemMeta(meta);
         return stack;
+    }
+    private ItemStack weapon(Material material,String fallback,String model){
+        var stack=prop(material,fallback);
+        var meta=stack.getItemMeta();
+        var data=meta.getCustomModelDataComponent();
+        data.setStrings(List.of("noel:"+model));
+        meta.setCustomModelDataComponent(data);
+        stack.setItemMeta(meta);
+        return stack;
+    }
+    private ItemStack assassinDagger(){
+        var dagger=weapon(Material.STICK,"iron_sword","assassin_dagger");
+        dagger.setData(io.papermc.paper.datacomponent.DataComponentTypes.SWING_ANIMATION,
+            io.papermc.paper.datacomponent.item.SwingAnimation.swingAnimation()
+                .type(io.papermc.paper.datacomponent.item.SwingAnimation.Animation.STAB).duration(8));
+        return dagger;
     }
     private void dress(Mob m,Role r){
         m.getPersistentDataContainer().set(key,PersistentDataType.STRING,r.id);
@@ -452,6 +463,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         attribute(m,Attribute.FOLLOW_RANGE,48);
         // Damage of thrown gifts, potions and snowballs.
         m.getPersistentDataContainer().set(damageKey,PersistentDataType.DOUBLE,damage);
+        if(r==Role.ASSASSIN)m.setSilent(true);
         if(r==Role.COLOSSE || r==Role.DEMOLISSEUR)attribute(m,Attribute.ATTACK_KNOCKBACK,2);
         if(r.boss()){
             attribute(m,Attribute.ATTACK_KNOCKBACK,3);
@@ -459,7 +471,18 @@ public final class Lutins extends JavaPlugin implements Listener {
             attribute(m,Attribute.KNOCKBACK_RESISTANCE,0);
             m.setGlowing(true);
         }
-        if(r.model==null)return;
+        equipCostume(m,r);
+    }
+    private void equipCostume(Mob m,Role r){
+        if(r.model==null){
+            if(r==Role.BONHOMME){
+                var eq=m.getEquipment();
+                var ball=weapon(Material.SNOWBALL,"snowball","frost_ball");
+                eq.setItemInMainHand(ball);eq.setItemInOffHand(ball.clone());
+                eq.setItemInMainHandDropChance(0f);eq.setItemInOffHandDropChance(0f);
+            }
+            return;
+        }
         var model=NamespacedKey.fromString("noel:"+r.model);
         var eq=m.getEquipment();eq.clear();
         for(var slot:new EquipmentSlot[]{EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET}){
@@ -476,13 +499,50 @@ public final class Lutins extends JavaPlugin implements Listener {
         // The skeleton AI needs a bow: it is drawn as a gift or a potion. The demolisher's axe is a stick
         // drawn as an axe, so it does not add the axe damage.
         ItemStack hand=switch(r){
-            case ARTIFICIER -> prop(Material.BOW,"red_shulker_box");
-            case GLACE -> prop(Material.BOW,"splash_potion");
-            case DEMOLISSEUR -> prop(Material.STICK,"iron_axe");
+            case COUREUR -> weapon(Material.STICK,"iron_sword","candy_cane");
+            case TRAQUEUR -> weapon(Material.STICK,"iron_sword","serrated_sword");
+            case COLOSSE -> weapon(Material.STICK,"iron_sword","christmas_hammer");
+            case ARTIFICIER -> weapon(Material.STICK,"red_shulker_box","christmas_gift");
+            case GLACE -> weapon(Material.STICK,"splash_potion","ice_staff");
+            case DEMOLISSEUR -> weapon(Material.STICK,"iron_sword","demolition_mace");
+            case ASSASSIN -> assassinDagger();
+            case CHEF -> weapon(Material.STICK,"iron_sword","chief_axe");
+            case PERENOEL -> weapon(Material.STICK,"iron_sword","santa_sceptre");
             default -> null;
         };
-        if(hand!=null){eq.setItemInMainHand(hand);eq.setItemInMainHandDropChance(0f);}
+        if(hand!=null){
+            eq.setItemInMainHand(hand);eq.setItemInMainHandDropChance(0f);
+            if(r==Role.ASSASSIN || r==Role.COUREUR){eq.setItemInOffHand(hand.clone());eq.setItemInOffHandDropChance(0f);}
+        }
     }
+    private boolean assassinHidden(Entity assassin){
+        return assassin.getPersistentDataContainer().has(assassinHiddenKey,PersistentDataType.BYTE);
+    }
+
+    private void hideAssassin(Mob assassin){
+        assassin.getPersistentDataContainer().set(assassinHiddenKey,PersistentDataType.BYTE,(byte)1);
+        assassin.getEquipment().clear();
+        assassin.customName(null);
+        assassin.setCustomNameVisible(false);
+        assassin.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY,-1,0,false,false,false));
+        assassin.setInvisible(true);
+    }
+
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void assassinAttack(EntityDamageByEntityEvent event){
+        if(!(event.getDamager() instanceof Mob assassin) || role(assassin)!=Role.ASSASSIN
+            || !assassinHidden(assassin) || !(event.getEntity() instanceof LivingEntity))return;
+        assassin.getPersistentDataContainer().remove(assassinHiddenKey);
+        assassin.removePotionEffect(PotionEffectType.INVISIBILITY);
+        assassin.setInvisible(false);
+        equipCostume(assassin,Role.ASSASSIN);
+        healthBar(assassin,Role.ASSASSIN,assassin.getHealth());
+        if(preview(assassin) && event.getEntity() instanceof Player p){
+            p.sendMessage(Component.text("L'Assassin vient de frapper : il est visible !",RED));
+            getLogger().info("Test Assassin : révélé à sa première attaque sur "+p.getName());
+        }
+    }
+
     private boolean spawn(Location pos,Role r,Player target,boolean auto){
         Mob z=world.spawn(pos,r.type,CreatureSpawnEvent.SpawnReason.CUSTOM,false,m->{
             dress(m,r);
@@ -490,6 +550,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             // that ended waves silently. The max combat time recalls them instead.
             m.setRemoveWhenFarAway(!auto);
             m.getPersistentDataContainer().set(waveKey,PersistentDataType.STRING,auto?"auto":"manual");
+            if(r==Role.ASSASSIN)hideAssassin(m);
         });
         if(!z.isValid())return false;
         if(auto){members.add(z.getUniqueId());memberRole.put(z.getUniqueId(),r);}
@@ -501,23 +562,173 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
 
     // ---- Special behaviours ------------------------------------------------------------------
-    private NamespacedKey damageKey,giftKey;
+    private NamespacedKey damageKey,giftKey,assassinHiddenKey,testArmorKey;
     /** Loaded elves with a periodic behaviour: demolisher, snowman, corrupted Santa. */
     private final Map<UUID,Role> specials=new HashMap<>();
-    /** Thieves and the item they took. The item drops on death and is lost if the thief retreats. */
-    private final Map<UUID,ItemStack> thieves=new HashMap<>();
     private final Map<UUID,Long> lastThrow=new HashMap<>();
     private int ticks;
+    // Replace the zombie's melee goal so both daggers have their own alternating attack animation.
+    // The native attack API retains armor, damage events, configured attack damage and invulnerability ticks.
+    private final class ArmedMeleeGoal implements Goal<Zombie> {
+        private final Zombie assassin;
+        private final GoalKey<Zombie> key;
+        private final Role role;
+        private boolean mainHand=true;
+        private long nextAttack,nextPath;
+
+        ArmedMeleeGoal(Zombie assassin,Role role){
+            this.role=role;
+            this.assassin=assassin;
+            key=GoalKey.of(Zombie.class,new NamespacedKey(Lutins.this,"armed_melee"));
+        }
+        @Override public GoalKey<Zombie> getKey(){return key;}
+        @Override public EnumSet<GoalType> getTypes(){return EnumSet.of(GoalType.MOVE,GoalType.LOOK);}
+        @Override public boolean shouldActivate(){
+            var target=assassin.getTarget();
+            return assassin.isAware() && target!=null && target.isValid() && !target.isDead()
+                && target.getWorld()==assassin.getWorld()
+                && (!(target instanceof Player p)||p.getGameMode()==GameMode.SURVIVAL||p.getGameMode()==GameMode.ADVENTURE);
+        }
+        @Override public boolean shouldStayActive(){return shouldActivate();}
+        @Override public void start(){assassin.setAggressive(role!=Role.ASSASSIN);nextPath=0;}
+        @Override public void stop(){assassin.getPathfinder().stopPathfinding();assassin.setAggressive(false);}
+        @Override public void tick(){
+            if(!shouldActivate())return;
+            LivingEntity target=assassin.getTarget();
+            long now=assassin.getWorld().getGameTime();
+            assassin.lookAt(target,30,30);
+            boolean withinReach=assassin.getBoundingBox().clone().expand(.9,.2,.9).overlaps(target.getBoundingBox())
+                && assassin.hasLineOfSight(target);
+            if(!withinReach){
+                if(now>=nextPath){assassin.getPathfinder().moveTo(target,1);nextPath=now+6;}
+                return;
+            }
+            assassin.getPathfinder().stopPathfinding();
+            if(now<nextAttack)return;
+            nextAttack=now+switch(role){
+                case ASSASSIN -> 27;
+                case COUREUR -> 14;
+                case COLOSSE -> 32;
+                case CHEF -> 30;
+                default -> 20;
+            };
+            // DoHurtTarget does not swing the main hand itself; animate the selected hand explicitly.
+            boolean right=mainHand;
+            assassin.attack(target);
+            if(right)assassin.swingMainHand();else assassin.swingOffHand();
+            if(role==Role.ASSASSIN || role==Role.COUREUR)mainHand=!mainHand;
+            if(role==Role.CHEF)cleave(assassin,target);
+            if(role==Role.ASSASSIN && preview(assassin))getLogger().info("Test Assassin : attaque "+(right?"droite":"gauche"));
+        }
+    }
+
+    private void cleave(Mob attacker,LivingEntity primary){
+        double damage=attacker.getPersistentDataContainer().getOrDefault(damageKey,PersistentDataType.DOUBLE,4.0)*.5;
+        for(var victim:attacker.getLocation().getNearbyPlayers(3)){
+            if(victim.equals(primary) || victim.getGameMode()!=GameMode.SURVIVAL && victim.getGameMode()!=GameMode.ADVENTURE
+                || !attacker.hasLineOfSight(victim))continue;
+            victim.damage(damage,attacker);
+        }
+        world.spawnParticle(Particle.SWEEP_ATTACK,attacker.getLocation().add(0,1.3,0),1);
+    }
+    private void installWeaponGoal(Entity entity,Role role){
+        if(role!=Role.ASSASSIN && role!=Role.COUREUR && role!=Role.COLOSSE && role!=Role.CHEF)return;
+        if(!(entity instanceof Zombie assassin))return;
+        var goals=Bukkit.getMobGoals();
+        var goal=new ArmedMeleeGoal(assassin,role);
+        if(goals.hasGoal(assassin,goal.getKey()))return;
+        goals.removeGoal(assassin,VanillaGoal.ZOMBIE_ATTACK);
+        goals.addGoal(assassin,2,goal);
+    }
+
+    /** Ranged fighters use normal pathfinding and keep space from their target while throwing. */
+    private final class RangedCombatGoal implements Goal<Mob> {
+        private final Mob mob;
+        private final Role role;
+        private final GoalKey<Mob> key;
+        private long nextPath,nextShot;
+        RangedCombatGoal(Mob mob,Role role){
+            this.mob=mob;this.role=role;
+            key=GoalKey.of(Mob.class,new NamespacedKey(Lutins.this,"ranged_combat"));
+        }
+        @Override public GoalKey<Mob> getKey(){return key;}
+        @Override public EnumSet<GoalType> getTypes(){return EnumSet.of(GoalType.MOVE,GoalType.LOOK);}
+        @Override public boolean shouldActivate(){
+            var target=mob.getTarget();
+            return mob.isAware() && target instanceof Player p && p.isValid() && !p.isDead()
+                && p.getWorld()==mob.getWorld()
+                && (p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE);
+        }
+        @Override public boolean shouldStayActive(){return shouldActivate();}
+        @Override public void start(){nextPath=0;nextShot=mob.getWorld().getGameTime()+20;}
+        @Override public void stop(){mob.getPathfinder().stopPathfinding();}
+        @Override public void tick(){
+            if(!shouldActivate())return;
+            LivingEntity target=mob.getTarget();
+            long now=mob.getWorld().getGameTime();
+            double distance=mob.getLocation().distance(target.getLocation());
+            double min=role==Role.ARTIFICIER?7:5, max=role==Role.ARTIFICIER?11:9;
+            boolean visible=mob.hasLineOfSight(target);
+            mob.lookAt(target,30,30);
+            if(now>=nextPath){
+                nextPath=now+10;
+                if(distance<min){
+                    if(!retreatFrom(mob,target,role==Role.ARTIFICIER?.72:.82))
+                        mob.getPathfinder().stopPathfinding();
+                }else if(distance>max || !visible){
+                    mob.getPathfinder().moveTo(target,.9);
+                }else{
+                    mob.getPathfinder().stopPathfinding();
+                }
+            }
+            if(visible && distance<=15 && now>=nextShot){
+                nextShot=now+switch(role){
+                    case GLACE -> 60;
+                    case ARTIFICIER -> 70;
+                    default -> 20;
+                };
+                throwRanged(mob,target,role);
+            }
+        }
+    }
+
+    private boolean retreatFrom(Mob mob,LivingEntity target,double speed){
+        var origin=mob.getLocation();
+        var away=origin.toVector().subtract(target.getLocation().toVector()).setY(0);
+        if(away.lengthSquared()<.01)away=origin.getDirection().setY(0).multiply(-1);
+        if(away.lengthSquared()<.01)away.setX(1);
+        away.normalize();
+        for(double angle:new double[]{0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2}){
+            var candidate=ground(origin.clone().add(away.clone().rotateAroundY(angle).multiply(5)));
+            if(candidate==null || !world.isChunkLoaded(candidate.getBlockX()>>4,candidate.getBlockZ()>>4)
+                || !world.getWorldBorder().isInside(candidate) || Math.abs(candidate.getY()-origin.getY())>2
+                || candidate.distanceSquared(target.getLocation())<=origin.distanceSquared(target.getLocation()))continue;
+            if(mob.getPathfinder().moveTo(candidate,speed))return true;
+        }
+        return false;
+    }
+
+    private void installRangedGoal(Entity entity,Role role){
+        if(role!=Role.GLACE && role!=Role.ARTIFICIER && role!=Role.BONHOMME)return;
+        if(!(entity instanceof Mob mob))return;
+        var goals=Bukkit.getMobGoals();
+        var goal=new RangedCombatGoal(mob,role);
+        if(goals.hasGoal(mob,goal.getKey()))return;
+        if(mob instanceof Skeleton skeleton){
+            goals.removeGoal(skeleton,VanillaGoal.RANGED_BOW_ATTACK);
+            goals.removeGoal(skeleton,VanillaGoal.SKELETON_MELEE);
+        }
+        if(mob instanceof Snowman snowman)goals.removeGoal(snowman,VanillaGoal.RANGED_ATTACK);
+        goals.addGoal(mob,2,goal);
+    }
     private void track(Entity e,Role r){
+        installRangedGoal(e,r);
+        installWeaponGoal(e,r);
         if(r==Role.DEMOLISSEUR || r==Role.BONHOMME || r==Role.PERENOEL)specials.put(e.getUniqueId(),r);
     }
-    private void forget(Entity e,boolean died,EntityDeathEvent death){
+    private void forget(Entity e){
         UUID id=e.getUniqueId();
         specials.remove(id);lastThrow.remove(id);
-        var stolen=thieves.remove(id);
-        if(stolen==null)return;
-        if(died && death!=null)death.getDrops().add(stolen);
-        else getLogger().info("Un lutin voleur est parti avec "+stolen.getType()+" x"+stolen.getAmount());
     }
     private static boolean fragile(Material m){
         if(m.isAir() || !m.isBlock())return false;
@@ -534,16 +745,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(fragile(block.getType()))block.breakNaturally();
         }
     }
-    // Ranged elves: the skeleton decides when to shoot, the plugin replaces the arrow.
-    @EventHandler(ignoreCancelled=true)
-    public void shoot(EntityShootBowEvent e){
-        var r=role(e.getEntity());
-        if(r!=Role.GLACE && r!=Role.ARTIFICIER)return;
-        e.setCancelled(true);
-        if(!(e.getEntity() instanceof Mob m) || !(m.getTarget() instanceof LivingEntity target))return;
-        long now=world.getGameTime();
-        if(now-lastThrow.getOrDefault(m.getUniqueId(),-1000L)<(r==Role.GLACE?60:70))return;
-        lastThrow.put(m.getUniqueId(),now);
+    private void throwRanged(Mob m,LivingEntity target,Role r){
         var from=m.getEyeLocation().toVector();
         var to=target.getEyeLocation().toVector().subtract(new org.bukkit.util.Vector(0,.4,0));
         var dir=to.clone().subtract(from);
@@ -551,7 +753,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         dir.setY(dir.getY()+flat*.2).normalize().multiply(.75+flat*.02);
         if(r==Role.GLACE){
             var potion=m.launchProjectile(ThrownPotion.class,dir);
-            var item=new ItemStack(Material.SPLASH_POTION);
+            var item=weapon(Material.SPLASH_POTION,"splash_potion","ice_shard");
             var meta=(org.bukkit.inventory.meta.PotionMeta)item.getItemMeta();
             int strong=progression.tier()>=3?1:0;
             double roll=ThreadLocalRandom.current().nextDouble();
@@ -561,10 +763,16 @@ public final class Lutins extends JavaPlugin implements Listener {
             meta.setColor(Color.fromRGB(0x6fc3e8));
             item.setItemMeta(meta);
             potion.setItem(item);
+            m.swingMainHand();
             world.playSound(m.getLocation(),Sound.ENTITY_WITCH_THROW,1f,1.2f);
+        }else if(r==Role.BONHOMME){
+            var snowball=m.launchProjectile(Snowball.class,dir.clone().normalize().multiply(1.25));
+            snowball.setItem(weapon(Material.SNOWBALL,"snowball","frost_ball"));
+            world.playSound(m.getLocation(),Sound.ENTITY_SNOWBALL_THROW,.7f,1.3f);
         }else{
             var gift=m.launchProjectile(Snowball.class,dir);
-            gift.setItem(new ItemStack(Material.RED_SHULKER_BOX));
+            gift.setItem(weapon(Material.RED_SHULKER_BOX,"red_shulker_box","christmas_gift"));
+            m.swingMainHand();
             gift.getPersistentDataContainer().set(giftKey,PersistentDataType.BYTE,(byte)1);
             world.playSound(m.getLocation(),Sound.ENTITY_SNOWBALL_THROW,1f,.6f);
         }
@@ -579,8 +787,8 @@ public final class Lutins extends JavaPlugin implements Listener {
             // Weak explosion without block damage, then only fragile blocks break.
             world.createExplosion(at,1.6f+.2f*(progression.tier()-1),false,false,shooter);
             breakFragile(at,1);
-        }else if(r==Role.BONHOMME && e.getHitEntity() instanceof Player target){
-            target.damage(damage,shooter);
+        }else if((r==Role.BONHOMME || r==Role.PERENOEL) && e.getHitEntity() instanceof Player target){
+            target.damage(r==Role.PERENOEL?damage*.6:damage,shooter);
         }
     }
     // One step per second for the elves with a behaviour of their own.
@@ -597,21 +805,30 @@ public final class Lutins extends JavaPlugin implements Listener {
                         near.ifPresent(m::setTarget);
                     }
                 }
-                case PERENOEL -> {if(ticks%15==0 && m.getTarget()!=null)summon(m);}
+                case PERENOEL -> {
+                    if(ticks%15==0 && m.getTarget()!=null)summon(m);
+                    if(ticks%3==0)castSanta(m);
+                }
                 default -> {}
             }
         }
-        for(var id:List.copyOf(thieves.keySet())){
-            if(!(Bukkit.getEntity(id) instanceof Mob m) || !m.isAware())continue;
-            m.setTarget(null);
-            m.getLocation().getNearbyPlayers(32).stream()
-                .min(Comparator.comparingDouble(p->p.getLocation().distanceSquared(m.getLocation())))
-                .ifPresent(p->{
-                    var away=m.getLocation().toVector().subtract(p.getLocation().toVector()).setY(0);
-                    if(away.lengthSquared()<.01)away=new org.bukkit.util.Vector(1,0,0);
-                    m.getPathfinder().moveTo(m.getLocation().add(away.normalize().multiply(10)),1.3);
-                });
-        }
+    }
+    @EventHandler(ignoreCancelled=true)
+    public void snowballModel(ProjectileLaunchEvent event){
+        if(event.getEntity() instanceof Snowball ball && ball.getShooter() instanceof Mob mob && role(mob)==Role.BONHOMME)
+            ball.setItem(weapon(Material.SNOWBALL,"snowball","frost_ball"));
+    }
+    private void castSanta(Mob santa){
+        if(!(santa.getTarget() instanceof Player target) || !santa.hasLineOfSight(target))return;
+        double distance=santa.getLocation().distance(target.getLocation());
+        if(distance<3 || distance>24)return;
+        var aim=target.getEyeLocation().toVector().subtract(santa.getEyeLocation().toVector());
+        if(aim.lengthSquared()<.01)return;
+        aim.setY(aim.getY()+Math.hypot(aim.getX(),aim.getZ())*.12);
+        var bolt=santa.launchProjectile(Snowball.class,aim.normalize().multiply(1.05));
+        bolt.setItem(weapon(Material.SNOWBALL,"snowball","dark_magic"));
+        santa.swingMainHand();
+        world.playSound(santa.getLocation(),Sound.ENTITY_EVOKER_CAST_SPELL,.8f,.8f);
     }
     private void demolish(Mob m){
         if(!(m.getTarget() instanceof LivingEntity target))return;
@@ -636,7 +853,9 @@ public final class Lutins extends JavaPlugin implements Listener {
                 var feet=pos.getRelative(0,dy,0);
                 if(feet.isPassable() && feet.getRelative(0,1,0).isPassable() && feet.getRelative(0,-1,0).getType().isSolid()){
                     boolean auto=members.contains(santa.getUniqueId());
-                    if(spawn(feet.getLocation().add(.5,0,.5),Role.COUREUR,santa.getTarget() instanceof Player p?p:null,auto)){
+                    var recruitPosition=feet.getLocation().add(.5,0,.5);
+                    boolean created=preview(santa)?previewReinforcement(santa,recruitPosition):spawn(recruitPosition,Role.COUREUR,santa.getTarget() instanceof Player p?p:null,auto);
+                    if(created){
                         called++;
                         if(auto)waveSize++;
                     }
@@ -684,7 +903,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     private long waveStart;
     private final Map<String,Integer> waveLost=new TreeMap<>();
     private boolean eligible(Player p){
-        return p.getWorld()==world && ready.contains(p.getUniqueId()) && !p.isDead()
+        return p.getWorld()==world && !previews.containsKey(p.getUniqueId()) && ready.contains(p.getUniqueId()) && !p.isDead()
             && (p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE);
     }
     private boolean canSpawn(){
@@ -771,7 +990,16 @@ public final class Lutins extends JavaPlugin implements Listener {
     // A previous wave must not reappear when a distant chunk is loaded.
     private void checkLoaded(Entity e){
         if(role(e)==null || e.getWorld()!=world)return;
-        if("manual".equals(e.getPersistentDataContainer().get(waveKey,PersistentDataType.STRING)))return;
+        if(preview(e)){
+            if(previewOwner(e)==null)e.remove();
+            return;
+        }
+        if(e instanceof Mob assassin && role(assassin)==Role.ASSASSIN && assassinHidden(assassin))hideAssassin(assassin);
+        if("manual".equals(e.getPersistentDataContainer().get(waveKey,PersistentDataType.STRING))){
+            installWeaponGoal(e,role(e));
+            installRangedGoal(e,role(e));
+            return;
+        }
         if(!members.contains(e.getUniqueId()) && e.isValid() && !e.isDead())e.remove();
         else if(e instanceof Mob m){
             if(members.contains(m.getUniqueId()))m.setAware(!paused());
@@ -840,10 +1068,6 @@ public final class Lutins extends JavaPlugin implements Listener {
             +(boss!=null?(progression.tier()==Progression.TIERS?" Le Père Noël corrompu arrive !":" Le Chef des lutins mène l'attaque !"):""));
     }
 
-    /** /lutins test: operators, and the administrators listed in the configuration. */
-    private boolean tester(CommandSender s){
-        return s.hasPermission("lutins.test") || s instanceof Player p && admin(p);
-    }
     private boolean admin(Player p){
         return p.hasPermission("lutins.admin") || getConfig().getStringList("administrateurs").contains(p.getUniqueId().toString());
     }
@@ -861,6 +1085,59 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(!canSpawn() || world.getPlayers().stream().noneMatch(this::eligible))return "En attente de joueurs en survie";
         return "Prochaine vague dans "+clock.remaining()+" s";
     }
+    private boolean testArmor(ItemStack stack){
+        return stack!=null && stack.hasItemMeta()
+            && stack.getItemMeta().getPersistentDataContainer().has(testArmorKey,PersistentDataType.BYTE);
+    }
+    private boolean wearingTestArmor(Player player){
+        return testArmor(player.getInventory().getChestplate());
+    }
+    private void toggleTestArmor(Player player){
+        var inventory=player.getInventory();
+        if(wearingTestArmor(player)){
+            inventory.setChestplate(null);
+            player.sendMessage(Component.text("Armure de test retirée. Tu peux remettre ton plastron habituel.",GOLD));
+            return;
+        }
+        var previous=inventory.getChestplate();
+        if(previous!=null && !previous.getType().isAir()){
+            int empty=inventory.firstEmpty();
+            if(empty<0){player.sendMessage("Libère une case dans ton inventaire avant de mettre l'armure de test.");return;}
+            inventory.setItem(empty,previous.clone());
+        }
+        var armor=new ItemStack(Material.LEATHER_CHESTPLATE);
+        var meta=(org.bukkit.inventory.meta.LeatherArmorMeta)armor.getItemMeta();
+        meta.setColor(Color.fromRGB(0x24B8CF));
+        meta.displayName(Component.text("Armure de test",AQUA));
+        meta.lore(List.of(Component.text("Annule les dégâts pendant un combat d'aperçu.",GRAY),
+            Component.text("Indique les dégâts de chaque attaque.",GRAY)));
+        meta.setUnbreakable(true);
+        meta.setEnchantmentGlintOverride(true);
+        meta.addAttributeModifier(Attribute.ARMOR,new org.bukkit.attribute.AttributeModifier(
+            new NamespacedKey(this,"test_armor_defense"),0,org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,EquipmentSlotGroup.CHEST));
+        meta.getPersistentDataContainer().set(testArmorKey,PersistentDataType.BYTE,(byte)1);
+        armor.setItemMeta(meta);
+        inventory.setChestplate(armor);
+        player.sendMessage(Component.text("Armure de test équipée. Tu seras protégé pendant l'aperçu.",AQUA));
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void protectTestPlayer(EntityDamageEvent event){
+        if(!(event.getEntity() instanceof Player player) || !admin(player)
+            || !previews.containsKey(player.getUniqueId()) || !wearingTestArmor(player))return;
+        double damage=event.getFinalDamage();
+        String sourceName=event.getCause().name();
+        if(event instanceof EntityDamageByEntityEvent attack){
+            var attacker=source(attack.getDamager());
+            if(attacker!=null)sourceName=attacker.label;
+            // A suppressed hit must still reveal the Assassin.
+            assassinAttack(attack);
+        }
+        event.setCancelled(true);
+        if(damage>0){
+            player.sendMessage(Component.text("Test • "+sourceName+" : "+decimal(damage)+" PV bloqués",AQUA));
+            getLogger().info("Test "+player.getName()+" : "+sourceName+" - "+decimal(damage)+" PV bloqués");
+        }
+    }
     private boolean preview(Entity e){
         return "apercu".equals(e.getPersistentDataContainer().get(waveKey,PersistentDataType.STRING));
     }
@@ -874,32 +1151,142 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
         return null;
     }
-    /**
-     * Creative preview from the admin menu: the ten elves in a row in front of the player, frozen and
-     * invulnerable. They are not counted in the statistics and disappear after 60 seconds.
-     */
+    private static final class PreviewSession {
+        final UUID owner;
+        final Set<UUID> waiting=new HashSet<>();
+        final Set<UUID> active=new HashSet<>();
+        PreviewSession(Player owner){this.owner=owner.getUniqueId();}
+    }
+    private final Map<UUID,PreviewSession> previews=new HashMap<>();
+    private PreviewSession previewOwner(Entity mob){
+        UUID id=mob.getUniqueId();
+        for(var session:previews.values())
+            if(session.waiting.contains(id)||session.active.contains(id))return session;
+        return null;
+    }
+    private void clearActivePreview(PreviewSession session){
+        if(!session.active.isEmpty())for(Projectile projectile:world.getEntitiesByClass(Projectile.class)){
+            if(projectile.getShooter() instanceof Entity shooter && session.active.contains(shooter.getUniqueId()))projectile.remove();
+        }
+        for(UUID id:List.copyOf(session.active)){
+            var entity=Bukkit.getEntity(id);
+            if(entity!=null && entity.isValid()){forget(entity);entity.remove();}
+        }
+        session.active.clear();
+    }
+    private void clearPreview(PreviewSession session){
+        if(session==null)return;
+        clearActivePreview(session);
+        for(UUID id:session.waiting){
+            var entity=Bukkit.getEntity(id);
+            if(entity!=null && entity.isValid())entity.remove();
+        }
+        previews.remove(session.owner,session);
+    }
+    private void resetPreview(Player player){
+        var session=previews.get(player.getUniqueId());
+        if(session==null){player.sendMessage("Aucun test actif.");return;}
+        clearPreview(session);
+        player.setGameMode(GameMode.CREATIVE);
+        player.sendMessage(Component.text("Test terminé. Tous tes lutins de test ont été retirés. Relance le test avec /lutins.",GOLD));
+    }
+    private Mob previewMob(Location spot,Role r,boolean active){
+        return world.spawn(spot,r.type,CreatureSpawnEvent.SpawnReason.CUSTOM,false,m->{
+            dress(m,r);
+            m.getPersistentDataContainer().set(waveKey,PersistentDataType.STRING,"apercu");
+            m.setAware(active);m.setInvulnerable(!active);m.setPersistent(false);
+            m.setSilent(!active||r==Role.ASSASSIN);
+            m.setCanPickupItems(false);
+        });
+    }
+    private boolean previewReinforcement(Mob santa,Location position){
+        var session=previewOwner(santa);
+        if(session==null || !(santa.getTarget() instanceof Player owner) || !session.owner.equals(owner.getUniqueId()))return false;
+        Mob recruit=previewMob(position,Role.COUREUR,true);
+        if(!recruit.isValid())return false;
+        session.active.add(recruit.getUniqueId());
+        track(recruit,Role.COUREUR);
+        recruit.setTarget(owner);
+        return true;
+    }
+    private Location assassinTestStart(Player player,Mob assassin){
+        Location origin=player.getLocation();
+        var direction=assassin.getLocation().toVector().subtract(origin.toVector()).setY(0);
+        if(direction.lengthSquared()<.01)direction=origin.getDirection().setY(0);
+        if(direction.lengthSquared()<.01)direction.setZ(1);
+        direction.normalize();
+        for(int i=0;i<8;i++){
+            var heading=direction.clone().rotateAroundY(i*Math.PI/4);
+            var position=ground(origin.clone().add(heading.multiply(16)));
+            if(position!=null && world.isChunkLoaded(position.getBlockX()>>4,position.getBlockZ()>>4)
+                && world.getWorldBorder().isInside(position) && Math.abs(position.getY()-origin.getY())<=3
+                && world.getNearbyEntitiesByType(Mob.class,position,1).isEmpty()){
+                position.setDirection(origin.toVector().subtract(position.toVector()));
+                return position;
+            }
+        }
+        return null;
+    }
+    @EventHandler(ignoreCancelled=true)
+    public void activatePreview(PlayerInteractEntityEvent event){
+        if(!preview(event.getRightClicked()))return;
+        event.setCancelled(true);
+        if(event.getHand()!=EquipmentSlot.HAND || !(event.getRightClicked() instanceof Mob mob))return;
+        Player player=event.getPlayer();
+        var session=previews.get(player.getUniqueId());
+        if(session==null || !admin(player) || !session.waiting.contains(mob.getUniqueId()))return;
+        var role=role(mob);
+        if(role==Role.ASSASSIN){
+            Location start=assassinTestStart(player,mob);
+            if(start==null){player.sendMessage("Terrain insuffisant pour tester la furtivité. Place-toi dans une zone dégagée.");return;}
+            if(!mob.teleport(start)){player.sendMessage("Impossible de placer l'Assassin.");return;}
+        }
+        clearActivePreview(session);
+        session.waiting.remove(mob.getUniqueId());
+        session.active.add(mob.getUniqueId());
+        player.setGameMode(GameMode.SURVIVAL);
+        mob.setInvulnerable(false);
+        mob.setAware(true);
+        mob.setSilent(role==Role.ASSASSIN);
+        if(role==Role.ASSASSIN){
+            hideAssassin(mob);
+            player.sendMessage(Component.text("L'Assassin est invisible à 16 blocs. Attends son attaque.",GOLD));
+            getLogger().info("Test Assassin : approche furtive de "+mob.getLocation().distance(player.getLocation())+" blocs");
+        }
+        track(mob,role);
+        mob.setTarget(player);
+        player.sendMessage(Component.text(role.label+" activé. Clic droit sur un autre lutin pour changer. /creatif pour revenir.",GOLD));
+    }
+    @EventHandler public void previewMode(PlayerGameModeChangeEvent event){
+        if(event.getNewGameMode()!=GameMode.CREATIVE)return;
+        var session=previews.get(event.getPlayer().getUniqueId());
+        if(session!=null)clearActivePreview(session);
+    }
+    /** The line remains available for ten minutes. Each right click starts one combat test. */
     private int preview(Player p){
+        clearPreview(previews.get(p.getUniqueId()));
+        var session=new PreviewSession(p);
+        previews.put(session.owner,session);
         var dir=p.getLocation().getDirection().setY(0);
         if(dir.lengthSquared()<1e-4)dir=new org.bukkit.util.Vector(0,0,1);
         dir.normalize();
         var side=new org.bukkit.util.Vector(-dir.getZ(),0,dir.getX());
         var roles=Role.values();
-        int shown=0;
         for(int i=0;i<roles.length;i++){
             Role r=roles[i];
             var spot=ground(p.getLocation().add(dir.clone().multiply(7)).add(side.clone().multiply((i-(roles.length-1)/2.0)*2.4)));
             if(spot==null)continue;
             spot.setDirection(p.getLocation().toVector().subtract(spot.toVector()));
-            Mob m=world.spawn(spot,r.type,CreatureSpawnEvent.SpawnReason.CUSTOM,false,e->{
-                dress(e,r);
-                e.getPersistentDataContainer().set(waveKey,PersistentDataType.STRING,"apercu");
-                e.setAware(false);e.setInvulnerable(true);e.setPersistent(false);e.setSilent(true);
-            });
-            if(!m.isValid())continue;
-            shown++;
-            Bukkit.getScheduler().runTaskLater(this,()->{if(m.isValid())m.remove();},20*60);
+            Mob mob=previewMob(spot,r,false);
+            if(mob.isValid())session.waiting.add(mob.getUniqueId());
         }
-        return shown;
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            if(previews.get(session.owner)==session){
+                var tester=Bukkit.getPlayer(session.owner);
+                if(tester!=null)resetPreview(tester);else clearPreview(session);
+            }
+        },20*600);
+        return session.waiting.size();
     }
     /** Menu slots of the elf settings: the eight wave types on row 5, the Chef next to them, the final boss below. */
     private static final Map<Integer,Role> ROLE_SLOTS=new LinkedHashMap<>();
@@ -963,9 +1350,10 @@ public final class Lutins extends JavaPlugin implements Listener {
         void render(Player viewer){
             status();
             if(viewer.getGameMode()==GameMode.CREATIVE)button(47,Material.ARMOR_STAND,"Aperçu des lutins",
-                "Fait apparaître les dix lutins devant toi","Immobiles et invulnérables, ils disparaissent après 60 s",
-                "Ils ne comptent pas dans les statistiques","Visible en mode créatif seulement");
+                "Fait apparaître les dix lutins devant toi","Clic droit : active un lutin et passe en survie",
+                "Un combat de test à la fois, sans statistiques","Disponibles 10 min, visible en créatif seulement");
             else inv.setItem(47,null);
+            button(48,Material.RECOVERY_COMPASS,"Terminer / reset du test","Retire tes lutins et projectiles de test","Retour en créatif ; relance ensuite le test si nécessaire");
             progressionRow();
             controls(22,Material.CLOCK,"Répit • "+clock.rest+" s","15 à 900 s entre deux vagues",15);
             controls(31,Material.IRON_SWORD,"Combat • "+clock.duration+" s max","30 à 300 s avant le rappel des lutins",15);
@@ -978,6 +1366,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             else if(paused())button(46,Material.LIME_DYE,"Reprendre","Le décompte et les lutins repartent là où ils étaient");
             else button(46,Material.PACKED_ICE,"Suspendre","Fige le décompte et les lutins sur place",
                 "Les lutins restent présents mais ne bougent plus");
+            button(50,Material.LEATHER_CHESTPLATE,wearingTestArmor(viewer)?"Retirer l'armure de test":"Équiper l'armure de test","Bloque tous les dégâts pendant un test","Affiche les dégâts que les coups auraient infligés");
             button(49,Material.GOAT_HORN,"Lancer maintenant","Lance "+progression.label(),"Disponible pendant le répit");
             button(53,Material.BARRIER,"Fermer","Réglages enregistrés automatiquement");
         }
@@ -1028,8 +1417,20 @@ public final class Lutins extends JavaPlugin implements Listener {
             case 47 -> {
                 if(p.getGameMode()!=GameMode.CREATIVE)return;
                 int shown=preview(p);
-                p.sendMessage(Component.text(shown+" lutin(s) en aperçu devant toi pendant 60 s.",GOLD));
+                p.sendMessage(Component.text(shown+" lutin(s) en rang pendant 10 min. Clic droit sur un lutin pour le combattre.",GOLD));
                 Bukkit.getScheduler().runTask(this,()->{if(p.getOpenInventory().getTopInventory()==menu.inv)p.closeInventory();});
+                return;
+            }
+            case 48 -> {
+                Bukkit.getScheduler().runTask(this,()->{
+                    if(p.getOpenInventory().getTopInventory()==menu.inv)p.closeInventory();
+                    resetPreview(p);
+                });
+                return;
+            }
+            case 50 -> {
+                toggleTestArmor(p);
+                menu.render(p);
                 return;
             }
             case 49 -> {

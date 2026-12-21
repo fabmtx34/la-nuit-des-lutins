@@ -10,9 +10,9 @@ url-pack: ''
 intervalle: 120
 duree-max: 90
 vagues-actives: true
-# UUID supplémentaires autorisés à ouvrir /lutins admin
+# UUID supplémentaires autorisés à ouvrir /lutins
 administrateurs: []
-# PV et dégâts de base, modifiables avec /lutins-admin. Multipliés par 1,25 à chaque tier.
+# PV et dégâts de base, modifiables avec /lutins. Multipliés par 1,25 à chaque tier.
 # Exemple :
 # lutins:
 #   coureur: {pv: 14, degats: 3}

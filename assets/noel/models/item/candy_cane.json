@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "noel:item/candy_cane"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "translation": [
+        0,
+        3.8,
+        0.5
+      ],
+      "rotation": [
+        0,
+        -90,
+        55
+      ],
+      "scale": [
+        0.76,
+        0.76,
+        0.76
+      ]
+    },
+    "thirdperson_lefthand": {
+      "translation": [
+        0,
+        3.8,
+        0.5
+      ],
+      "rotation": [
+        0,
+        90,
+        -55
+      ],
+      "scale": [
+        0.76,
+        0.76,
+        0.76
+      ]
+    }
+  }
+}

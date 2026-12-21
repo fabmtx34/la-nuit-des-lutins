@@ -1,0 +1,33 @@
+{
+  "model": {
+    "property": "minecraft:custom_model_data",
+    "cases": [
+      {
+        "model": {
+          "model": "noel:item/ice_staff",
+          "type": "minecraft:model"
+        },
+        "when": "noel:ice_staff"
+      },
+      {
+        "model": {
+          "model": "noel:item/ice_shard",
+          "type": "minecraft:model"
+        },
+        "when": "noel:ice_shard"
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/splash_potion",
+      "tints": [
+        {
+          "type": "minecraft:potion",
+          "default": -13083194
+        }
+      ]
+    },
+    "type": "minecraft:select",
+    "index": 0
+  }
+}
