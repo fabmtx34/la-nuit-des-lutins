@@ -8,7 +8,7 @@ Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : i
 2. Le placer dans le dossier `plugins` d'un serveur Paper 26.2 (Java 25), en retirant l'ancienne version, puis redémarrer.
 3. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
 
-Au premier démarrage, le plugin crée `plugins/Lutins/config.yml`. Les joueurs n'ont rien à installer : le pack de ressources leur est proposé à la connexion (voir « Affichage »). Les réglages se font dans ce fichier (voir « Fichier de réglages ») ou en jeu avec `/lutins`. Après avoir modifié `config.yml`, la commande `/lutins recharger` le relit sans redémarrer.
+Au premier démarrage, le plugin crée `plugins/Lutins/config.yml`. Les joueurs n'ont rien à installer : le pack de ressources leur est proposé à la connexion (voir « Affichage »). Les réglages se font dans ce fichier (voir « Fichier de réglages ») ou en jeu avec `/lutins`. Après avoir modifié `config.yml`, la commande `/lutins recharger` le relit sans redémarrer (sauf le choix du monde, lu au démarrage). Avec un monde d'accueil séparé : `/lutins noel` y envoie le joueur, `/lutins hub` le ramène, et `/lutins noel <joueur>` (administrateur) y envoie quelqu'un d'autre.
 
 ## Fichier de réglages
 
@@ -17,6 +17,8 @@ Au premier démarrage, le plugin crée `plugins/Lutins/config.yml`. Les joueurs 
 | Clé | Rôle |
 | --- | --- |
 | `monde` | monde des lutins (vide = premier monde du serveur) |
+| `monde-graine`, `monde-structures` | si `monde` est un monde absent, le plugin le crée avec cette graine au démarrage (structures désactivées par défaut) ; une fois créé, il est rechargé à chaque démarrage |
+| `arrivee` | point d'arrivée dans le monde des lutins : `x`, `z`, `y` (facultatif : sinon le sol à cet endroit), `yaw`, `pitch` (sans `arrivee`, le point d'apparition du monde) ; `/lutins arrivee` l'enregistre à l'endroit où l'on se trouve |
 | `adresse`, `port`, `url-pack` | où les joueurs récupèrent le pack de ressources (voir « Affichage ») |
 | `intervalle`, `duree-max` | répit entre deux vagues (15 à 900 s, 120 par défaut) et durée maximale d'un combat (30 à 300 s, 90 par défaut) |
 | `vagues-actives` | vagues en route ou à l'arrêt |

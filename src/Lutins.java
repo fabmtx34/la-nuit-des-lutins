@@ -156,8 +156,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         saveDefaultConfig();
         hudWidth=new NamespacedKey(this,"hud_width");
         String name=getConfig().getString("monde","");
-        world=name.isBlank()?Bukkit.getWorlds().getFirst():Bukkit.getWorld(name);
-        if(world==null) throw new IllegalStateException("Monde absent : "+name);
+        world=name.isBlank()?Bukkit.getWorlds().getFirst():loadWorld(name);
+        if(world==null) throw new IllegalStateException("Monde absent : "+name+" (ajouter monde-graine dans config.yml pour le créer)");
         key=new NamespacedKey(this,"role");
         file=new File(getDataFolder(),"statistiques-"+world.getUID()+".yml");
         stats=YamlConfiguration.loadConfiguration(file);
@@ -183,6 +183,45 @@ public final class Lutins extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this,this::saveStats,100,100);
         getLogger().info("Lutins actifs sur "+world.getName()+" | Pack "+url+" | "+progression.label()
             +" | Record "+Progression.label(progression.record()));
+    }
+    /** Monde des lutins : déjà chargé, sinon créé (ou rechargé depuis le disque) à partir de monde-graine. Fait avant tout le reste du démarrage. */
+    private World loadWorld(String name){
+        World found=Bukkit.getWorld(name);
+        if(found!=null)return found;
+        if(!getConfig().isSet("monde-graine"))return null;
+        var creator=new WorldCreator(name).environment(World.Environment.NORMAL)
+            .seed(getConfig().getLong("monde-graine")).generateStructures(getConfig().getBoolean("monde-structures",false));
+        World created=creator.createWorld();
+        if(created!=null)getLogger().info("Monde des lutins « "+name+" » chargé (graine "+getConfig().getLong("monde-graine")+").");
+        return created;
+    }
+    /** Point d'arrivée dans le monde des lutins : « arrivee » de config.yml, sinon le point d'apparition du monde. */
+    private Location arrival(){
+        var c=getConfig().getConfigurationSection("arrivee");
+        if(c==null||!c.isSet("x"))return world.getSpawnLocation();
+        double y=c.isSet("y")?c.getDouble("y"):world.getHighestBlockYAt((int)Math.floor(c.getDouble("x")),(int)Math.floor(c.getDouble("z")))+1;
+        return new Location(world,c.getDouble("x"),y,c.getDouble("z"),(float)c.getDouble("yaw",0),(float)c.getDouble("pitch",0));
+    }
+    private boolean canTravel(Player p){
+        if(p.getWorld().getName().equals("attente")){p.sendMessage("Tu es en attente de validation : pas de voyage possible.");return false;}
+        return true;
+    }
+    /** /lutins noel [joueur] et /lutins hub [joueur] : aller au monde des lutins ou revenir au monde d'accueil. */
+    private void travel(CommandSender sender,String[] args,boolean toLutins){
+        Player target;
+        if(args.length>=2){
+            if(sender instanceof Player p && !admin(p)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return;}
+            target=Bukkit.getPlayerExact(args[1]);
+            if(target==null){sender.sendMessage("Joueur introuvable : "+args[1]);return;}
+        }else if(sender instanceof Player p)target=p;
+        else{sender.sendMessage("Depuis la console : /lutins "+(toLutins?"noel":"hub")+" <joueur>");return;}
+        if(!canTravel(target))return;
+        var hub=Bukkit.getWorlds().getFirst();
+        if(hub==world){sender.sendMessage("Le monde des lutins est aussi le monde d'accueil : rien à faire.");return;}
+        target.teleportAsync(toLutins?arrival():hub.getSpawnLocation()).thenAccept(ok->{
+            if(!ok)sender.sendMessage("Téléportation impossible pour "+target.getName()+".");
+            else target.sendMessage(toLutins?"Bienvenue au monde de Noël.":"Retour au monde d'accueil.");
+        });
     }
     private void startPack() throws Exception {
         byte[] zip;
@@ -375,8 +414,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String label,String[] args){
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
-            choices.add("hud");
-            if(admin(p)){choices.add("reset-test");choices.add("banc");}
+            choices.add("hud");choices.add("noel");choices.add("hub");
+            if(admin(p)){choices.add("reset-test");choices.add("banc");choices.add("arrivee");}
         }else if(args.length==2 && args[0].equalsIgnoreCase("hud")){
             choices.add("on");choices.add("off");
         }else if(args.length==2 && args[0].equalsIgnoreCase("banc")){
@@ -435,11 +474,25 @@ public final class Lutins extends JavaPlugin implements Listener {
             banc.command(sender,Arrays.copyOfRange(args,1,args.length));
             return true;
         }
+        if(args[0].equalsIgnoreCase("noel")||args[0].equalsIgnoreCase("hub")){
+            travel(sender,args,args[0].equalsIgnoreCase("noel"));
+            return true;
+        }
+        if(args.length==1 && args[0].equalsIgnoreCase("arrivee")){
+            if(!(sender instanceof Player player && admin(player))){sender.sendMessage("Accès réservé aux administrateurs des lutins, en jeu.");return true;}
+            if(player.getWorld()!=world){sender.sendMessage("À faire depuis le monde des lutins ("+world.getName()+").");return true;}
+            var l=player.getLocation();
+            getConfig().set("arrivee.x",Math.floor(l.getX())+.5);getConfig().set("arrivee.y",l.getY());getConfig().set("arrivee.z",Math.floor(l.getZ())+.5);
+            getConfig().set("arrivee.yaw",(double)l.getYaw());getConfig().set("arrivee.pitch",0.0);
+            saveConfig();
+            sender.sendMessage(String.format(Locale.ROOT,"Point d'arrivée enregistré : %.1f %.1f %.1f.",Math.floor(l.getX())+.5,l.getY(),Math.floor(l.getZ())+.5));
+            return true;
+        }
         if(args[0].equalsIgnoreCase("hud") && sender instanceof Player player){
             configureHud(player,args);
             return true;
         }
-        sender.sendMessage("Commandes disponibles : /lutins hud"+(sender instanceof Player p && admin(p)?" • /lutins • /lutins reset-test":""));
+        sender.sendMessage("Commandes disponibles : /lutins hud • /lutins noel • /lutins hub"+(sender instanceof Player p && admin(p)?" • /lutins • /lutins reset-test":""));
         return true;
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
