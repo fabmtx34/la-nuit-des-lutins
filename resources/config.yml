@@ -19,3 +19,15 @@ administrateurs: []
 #   coureur: {pv: 12, degats: 2}
 #   chef: {pv: 135, degats: 11}
 # Types : coureur, traqueur, colosse, glace, artificier, voleur, demolisseur, bonhomme, chef, perenoel
+# Place d'un lutin sous le plafond (1 par défaut, les boss comptent toujours 1). Exemple :
+#   coureur: {pv: 12, degats: 2, place: 0.25}
+#
+# Réglages d'équilibrage (onglet « Prévision et réglages » du banc d'essai).
+# Sans valeur, le jeu garde ses réglages : PV et dégâts +25 % par tier, part de horde 0,28 / 0,5 / 0,65 / 0,8,
+# plafond 2 / 3 / 5 / 6, taille des vagues 1 à chaque tier. Exemple :
+# reglages:
+#   pv-par-tier: 0.30                          # hausse des PV à chaque tier
+#   degats-par-tier: [1, 1.25, 1.25, 1.75, 1.9]  # multiplicateur des dégâts, tiers 1 à 5
+#   taille-vagues: [1.5, 1.25, 1, 1, 1]        # multiplicateur de l'effectif, tiers 1 à 5
+#   part-horde: [0.25, 0.5, 0.75, 1]           # part de la horde de référence, 1 à 4 joueurs
+#   plafond: [2, 4, 6, 8]                      # places en même temps, 1 à 4 joueurs

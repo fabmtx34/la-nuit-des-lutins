@@ -66,6 +66,48 @@ public final class Lutins extends JavaPlugin implements Listener {
     // Base health and damage, editable in /lutins, before the tier multiplier.
     double baseHp(Role r){return getConfig().getDouble("lutins."+r.id+".pv",r.hp);}
     double baseDamage(Role r){return getConfig().getDouble("lutins."+r.id+".degats",r.damage);}
+    // ---- Balance settings of config.yml, section "reglages" (tab "Prévision et réglages" of the bench) ----
+    // A missing or empty value keeps the game value. Lists are by tier (1 to 5) or by number of players (1, 2, 3, 4...).
+    /** Place taken under the cap by an elf of this role (the game counts 1). Bosses always take 1. */
+    double place(Role r){return r.boss()?1:Math.max(.05,getConfig().getDouble("lutins."+r.id+".place",1));}
+    /** Health multiplier of a tier: 1 + growth × (tier − 1), growth +25 % by default. */
+    double hpFactor(int tier){return 1+getConfig().getDouble("reglages.pv-par-tier",.25)*(tier-1);}
+    /** Damage multiplier of a tier, by default the same as the health one at +25 %. */
+    double damageFactor(int tier){
+        var list=getConfig().getDoubleList("reglages.degats-par-tier");
+        return list.size()>=tier?list.get(tier-1):1+.25*(tier-1);
+    }
+    /** Multiplier of the reference wave size of a tier (1 by default). */
+    double sizeFactor(int tier){
+        var list=getConfig().getDoubleList("reglages.taille-vagues");
+        return list.size()>=tier?Math.max(.1,list.get(tier-1)):1;
+    }
+    /** Share of the reference wave size for this many players. Past the list, it grows in proportion. */
+    double share(int players){
+        var list=getConfig().getDoubleList("reglages.part-horde");
+        int n=Math.max(1,players);
+        if(list.isEmpty())return Horde.share(n);
+        return n<=list.size()?list.get(n-1):list.getLast()*n/list.size();
+    }
+    /** Elves alive at the same time, counted in places. Past the list, it grows in proportion. */
+    int cap(int players){
+        var list=getConfig().getIntegerList("reglages.plafond");
+        int n=Math.max(1,players);
+        if(list.isEmpty())return Horde.cap(n);
+        return n<=list.size()?list.get(n-1):(int)Math.round(list.getLast()*(double)n/list.size());
+    }
+    /** Elves of the whole wave for this many players, boss excluded. */
+    int waveTotal(int players){
+        return Math.max(1,(int)Math.round(progression.size()*sizeFactor(progression.tier())*share(players)));
+    }
+    /** Places taken by the elves alive in the wave. */
+    private double load(){
+        double l=0;
+        for(var id:members){var r=memberRole.get(id);l+=r==null?1:place(r);}
+        return l;
+    }
+    /** Whether the next pending elf fits under the cap. */
+    private boolean room(){return !pending.isEmpty() && Horde.fits(load(),place(pending.peek()),waveCap);}
     private static String decimal(double v){
         return new java.text.DecimalFormat("0.##",java.text.DecimalFormatSymbols.getInstance(Locale.FRANCE)).format(v);
     }
@@ -477,15 +519,17 @@ public final class Lutins extends JavaPlugin implements Listener {
                 .type(io.papermc.paper.datacomponent.item.SwingAnimation.Animation.STAB).duration(8));
         return dagger;
     }
-    private void dress(Mob m,Role r){dress(m,r,progression.multiplier());}
+    private void dress(Mob m,Role r){dress(m,r,hpFactor(progression.tier()),damageFactor(progression.tier()));}
     /** Dresses an elf with the health and damage of a tier multiplier. */
-    void dress(Mob m,Role r,double factor){
+    void dress(Mob m,Role r,double factor){dress(m,r,factor,factor);}
+    /** Dresses an elf with separate health and damage multipliers (test bench). */
+    void dress(Mob m,Role r,double hpFactor,double damageFactor){
         m.getPersistentDataContainer().set(key,PersistentDataType.STRING,r.id);
         m.setCanPickupItems(false);m.setRemoveWhenFarAway(true);
         if(m instanceof Zombie z){z.setAdult();z.setShouldBurnInDay(false);}
         if(m instanceof AbstractSkeleton sk)sk.setShouldBurnInDay(false);
         if(m instanceof Snowman snow)snow.setDerp(false);
-        double hp=Math.max(1,baseHp(r)*factor),damage=Math.max(0,baseDamage(r)*factor);
+        double hp=Math.max(1,baseHp(r)*hpFactor),damage=Math.max(0,baseDamage(r)*damageFactor);
         attribute(m,Attribute.SCALE,r.scale);
         attribute(m,Attribute.MAX_HEALTH,hp);m.setHealth(hp);
         healthBar(m,r,hp);
@@ -1003,7 +1047,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         boolean targets=canSpawn() && world.getPlayers().stream().anyMatch(this::eligible);
         if(clock.enabled && clock.active()){
             combatSecond++;
-            if(Horde.reinforce(members.size(),pending.size(),waveCap,combatSecond,lastGroup))reinforce();
+            if(Horde.reinforce(load(),pending.size(),waveCap,combatSecond,lastGroup))reinforce();
         }
         // A wave goes on while elves are alive or still to come.
         switch(clock.second(targets,!members.isEmpty() || !pending.isEmpty())){
@@ -1113,8 +1157,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         // The horde depends on the players present at the start: a share of the reference size,
         // with at most waveCap elves alive at once. The others come in successive groups.
         wavePlayers=targets.size();
-        waveCap=Horde.cap(wavePlayers);
-        int size=Horde.total(progression.size(),wavePlayers);
+        waveCap=cap(wavePlayers);
+        int size=waveTotal(wavePlayers);
         var groups=new ArrayList<Player>();
         for(var p:targets){
             if(groups.stream().noneMatch(g->g.getLocation().distanceSquared(p.getLocation())<64*64))groups.add(p);
@@ -1134,7 +1178,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 scaleBoss(leader,factor[0],factor[1],wavePlayers);
             }
         }
-        for(int i=0;!pending.isEmpty() && members.size()<waveCap;i++){
+        for(int i=0;room();i++){
             Player p=groups.get(i%groups.size());
             Role r=pending.poll();
             Location pos=spawnNear(p,r,centers.get(p.getUniqueId()),true);
@@ -1151,8 +1195,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         wave++;waveName=Progression.label(progression.index());
         waveSize=members.size()+pending.size();waveKilled=0;waveLost.clear();waveStart=System.currentTimeMillis();
         getLogger().info("Vague "+waveName+" (n° "+wave+" depuis le démarrage) : "+waveSize+" lutin(s) pour "
-            +targets.size()+" joueur(s), "+members.size()+" au premier groupe, "+waveCap+" en même temps au plus, PV et dégâts ×"
-            +decimal(progression.multiplier())+(boss!=null?", avec boss":""));
+            +targets.size()+" joueur(s), "+members.size()+" au premier groupe, "+waveCap+" places en même temps au plus, PV ×"
+            +decimal(hpFactor(progression.tier()))+", dégâts ×"+decimal(damageFactor(progression.tier()))+(boss!=null?", avec boss":""));
         for(var p:targets)p.playSound(p.getLocation(),Sound.BLOCK_BELL_USE,.6f,1.5f);
         if(boss!=null){
             bossBar=Bukkit.createBossBar(Role.of(progression.bossType()).label+" • Tier "+progression.tier(),
@@ -1174,7 +1218,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         Collections.shuffle(targets);
         Location center=null;
         int called=0;
-        for(int tries=0;!pending.isEmpty() && members.size()<waveCap && tries<waveCap*2;tries++){
+        for(int tries=0;room() && tries<waveCap*4;tries++){
             Role r=pending.poll();
             Location pos=spawnNear(targets.getFirst(),r,center,true);
             if(pos==null){pending.addFirst(r);continue;}
@@ -1465,9 +1509,9 @@ public final class Lutins extends JavaPlugin implements Listener {
             move(10,t>1,Material.RED_STAINED_GLASS_PANE,"« Tier précédent",t>1?"T"+(t-1)+" V1":"déjà au tier 1");
             move(11,i>0,Material.ORANGE_STAINED_GLASS_PANE,"‹ Vague précédente",i>0?Progression.label(i-1):"première vague");
             button(13,progression.boss()?Material.WITHER_SKELETON_SKULL:Material.TARGET,progression.label(),
-                "Lutins pour 1 / 2 / 4 joueurs : "+Horde.total(progression.size(),1)+" / "+Horde.total(progression.size(),2)
-                    +" / "+Horde.total(progression.size(),4)+(progression.boss()?" + le boss":"")+" • PV et dégâts ×"+decimal(progression.multiplier()),
-                "En même temps au plus : 2 / 3 / 6, les autres arrivent en renfort",
+                "Lutins pour 1 / 2 / 4 joueurs : "+waveTotal(1)+" / "+waveTotal(2)
+                    +" / "+waveTotal(4)+(progression.boss()?" + le boss":"")+" • PV ×"+decimal(hpFactor(t))+" • dégâts ×"+decimal(damageFactor(t)),
+                "Places en même temps : "+cap(1)+" / "+cap(2)+" / "+cap(4)+", les autres arrivent en renfort",
                 "Record : "+Progression.label(progression.record())+" • on ne dépasse jamais le record",
                 "Réglable pendant le répit, pas pendant un combat");
             boolean next=i<progression.record();
@@ -1476,13 +1520,13 @@ public final class Lutins extends JavaPlugin implements Listener {
             move(16,nextTier,Material.GREEN_STAINED_GLASS_PANE,"Tier suivant »",nextTier?"T"+(t+1)+" V1":"tier pas encore atteint");
         }
         void role(int slot,Material icon,Role r){
-            double f=progression.multiplier();
+            double f=hpFactor(progression.tier()),fd=damageFactor(progression.tier());
             int step=r.boss()?10:2;
             int from=Progression.from(r.id);
             String when=r==Role.CHEF?"Boss des tiers 1 à 4":r==Role.PERENOEL?"Boss final du tier 5":"Apparaît à partir du tier "+from;
             button(slot,icon,r.label+(r.boss()?" (boss)":""),when,
                 "PV : "+decimal(baseHp(r))+" de base → "+decimal(baseHp(r)*f)+" en T"+progression.tier(),
-                "Dégâts : "+decimal(baseDamage(r))+" de base → "+decimal(baseDamage(r)*f)+" en T"+progression.tier()
+                "Dégâts : "+decimal(baseDamage(r))+" de base → "+decimal(baseDamage(r)*fd)+" en T"+progression.tier()
                     +(r==Role.GLACE?" (fiole : ×2)":r==Role.ARTIFICIER?" (explosion)":""),
                 "Attaque toutes les "+decimal(r.attack/20.0)+" s • vitesse "+decimal(r.speed)
                     +(r.boss()?" • adapté au nombre de joueurs":""),

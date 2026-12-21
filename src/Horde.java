@@ -22,12 +22,18 @@ final class Horde {
         };
     }
     /** Elves of the whole wave, boss excluded, all groups included. */
-    static int total(int reference,int players){
-        return Math.max(1,(int)Math.round(reference*share(players)));
+    static int total(int reference,int players){return total(reference,share(players));}
+    /** Elves of the whole wave for a given share of the reference size (test bench). */
+    static int total(int reference,double share){
+        return Math.max(1,(int)Math.round(reference*share));
     }
     /** Elves alive at the same time, boss and summons included. */
     static int cap(int players){
         return players<=1?2:(int)Math.round(1.5*players);
+    }
+    /** Same rule with the places taken under the cap (elves may take less or more than one place). */
+    static boolean reinforce(double load,int pending,int cap,int second,int lastGroup){
+        return pending>0 && load<=cap/2+1e-9 && second-lastGroup>=GROUP_DELAY;
     }
     /** A new group comes when at most half the cap is alive, three seconds after the previous one. */
     static boolean reinforce(int living,int pending,int cap,int second,int lastGroup){
