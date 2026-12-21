@@ -1,22 +1,39 @@
-# La Nuit des Lutins · 1.5.2
+# La Nuit des Lutins · 1.6.0 (essai local)
 
 Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : ils rejoignent avec Minecraft Java 26.2 et acceptent le pack de ressources proposé à la connexion.
 
 ## Installation
 
-Télécharger `Lutins-Paper-1.5.2.jar` depuis la [release v1.5.2](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.5.2), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
+La version 1.6.0 (équilibrage issu des simulations) est en essai sur le serveur local et n'a pas encore de release. Pour un autre serveur, télécharger `Lutins-Paper-1.5.2.jar` depuis la [release v1.5.2](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.5.2), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
 
 ## Progression des vagues
 
 Les vagues s’enchaînent en 5 tiers de 6 vagues. Le nombre de lutins augmente à chaque vague. À chaque tier, les PV et les dégâts sont multipliés par 1,25 de plus et de nouveaux lutins rejoignent les vagues. La sixième vague d’un tier est une vague de boss : le Chef des lutins (tiers 1 à 4) ou le Père Noël corrompu (tier 5), avec une barre de vie et une petite escorte.
 
-| Tier | Lutins par vague | PV et dégâts | Nouveaux lutins | Boss |
-| --- | --- | --- | --- | --- |
-| 1 | 2 à 4 | ×1 | Coureur, Traqueur | Chef des lutins |
-| 2 | 4 à 8 | ×1,25 | Colosse, Lutin de glace | Chef des lutins |
-| 3 | 6 à 12 | ×1,5 | Artificier, Assassin | Chef des lutins |
-| 4 | 8 à 16 | ×1,75 | Démolisseur, Bonhomme de neige | Chef des lutins |
-| 5 | 10 à 20 | ×2 | aucun | Père Noël corrompu |
+L’effectif dépend du nombre de joueurs en survie ou aventure au début de la vague : 28 % de l’effectif de référence pour 1 joueur, 50 % pour 2, 65 % pour 3, 80 % pour 4, puis 10 points de plus par joueur, jusqu’à 100 %. Au plus 2, 3, 5 ou 6 lutins sont en vie en même temps (1, 2, 3 ou 4 joueurs, puis 1,5 par joueur). Les autres arrivent en renfort quand la moitié du groupe est tombée, au plus tôt 3 secondes après le groupe précédent. Le tableau affiche alors une ligne « RENFORTS ».
+
+| Tier | Référence par vague | Solo | Duo | 4 joueurs | PV et dégâts | Nouveaux lutins | Boss |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2 à 4 | 1 | 1 à 2 | 2 à 3 | ×1 | Coureur, Traqueur | Chef des lutins |
+| 2 | 4 à 8 | 1 à 2 | 2 à 4 | 3 à 6 | ×1,25 | Colosse, Lutin de glace | Chef des lutins |
+| 3 | 6 à 12 | 2 à 3 | 3 à 6 | 5 à 10 | ×1,5 | Artificier, Assassin | Chef des lutins |
+| 4 | 8 à 16 | 2 à 4 | 4 à 8 | 6 à 13 | ×1,75 | Démolisseur, Bonhomme de neige | Chef des lutins |
+| 5 | 10 à 20 | 3 à 6 | 5 à 10 | 8 à 16 | ×2 | aucun | Père Noël corrompu |
+
+| Lutin | PV / dégâts au tier 1 | Vitesse | Attaque |
+| --- | ---: | ---: | ---: |
+| Coureur | 12 / 2 | 0,35 | 0,8 s |
+| Traqueur | 24 / 4,5 | 0,27 | 1 s |
+| Colosse | 48 / 8 | 0,21 | 1,6 s |
+| Lutin de glace | 18 / 2 (fiole de dégâts : ×2, armure ignorée) | 0,25 | 3 s |
+| Artificier | 18 / 11 (explosion : 110 % au centre, 55 % à 3 blocs) | 0,24 | 3,5 s |
+| Assassin | 12 / 8 | 0,37 | 1,35 s |
+| Démolisseur | 42 / 7 | 0,22 | 1,4 s |
+| Bonhomme de neige | 30 / 4 | 0,22 | 1 s |
+| Chef des lutins | 135 / 11 | 0,25 | 1,5 s |
+| Père Noël corrompu | 300 / 12 | 0,25 | 1 s |
+
+Les boss sont ensuite adaptés au nombre de joueurs : par exemple le Chef a 30 % de ses PV et 65 % de ses dégâts en solo, 85 % et 90 % à quatre ; le Père Noël a 16 % et 40 % en solo, 60 % et 73 % à quatre. Les valeurs viennent de `simulations/RAPPORT.md` et restent à valider en jeu.
 
 | Lutin | Arme et comportement |
 | --- | --- |
@@ -52,7 +69,7 @@ Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté �
 Les boutons près de la valeur changent une unité. Ceux des extrémités changent quinze secondes. Les réglages de durée tiennent compte du temps déjà écoulé.
 
 - La cloche annonce une vague. Les joueurs proches se partagent le même groupe. Pour les joueurs éloignés, le serveur répartit l’effectif entre les zones. Un terrain encombré peut réduire le groupe.
-- Les vagues ne reçoivent pas de renforts périodiques, sauf les Coureurs invoqués par le Père Noël. Quand elle est vaincue, le répit commence. À la fin du temps de combat, les survivants automatiques sont rappelés. Les anciens lutins du prototype peuvent aussi disparaître au chargement de leur zone.
+- Une vague arrive en groupes successifs (voir plus haut). Les Coureurs invoqués par le Père Noël comptent dans le nombre de lutins en même temps. Quand tous les lutins prévus sont vaincus, le répit commence. À la fin du temps de combat, les survivants automatiques sont rappelés. Les anciens lutins du prototype peuvent aussi disparaître au chargement de leur zone.
 - Le bouton rouge arrête les vagues et rappelle les lutins automatiques. Le bouton vert relance le décompte. Le cor démarre une vague pendant le répit. Le décompte se fige sans joueur en survie ou aventure ayant chargé le pack.
 
 ## Affichage

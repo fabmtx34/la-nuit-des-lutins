@@ -144,9 +144,10 @@ Installation : arrêter le serveur avec `essai-paper/Arreter.cmd` (il crée `arr
 Tests :
 
 ```powershell
-javac -d .build/tests src/WaveClock.java src/Progression.java tests/ClockTest.java tests/ProgressionTest.java
+javac -d .build/tests src/WaveClock.java src/Progression.java src/Horde.java tests/ClockTest.java tests/ProgressionTest.java tests/HordeTest.java
 java -ea -cp .build/tests noel.ClockTest
 java -ea -cp .build/tests noel.ProgressionTest
+java -ea -cp .build/tests noel.HordeTest
 ```
 
 Les erreurs `oshi` au démarrage du serveur (compteurs de performance Windows) n'ont aucun lien avec le plugin.
@@ -323,3 +324,102 @@ La variante recommandée introduit des groupes successifs dans une même vague :
 | T5 | 0 / 2,2 / 55,3 % | 57,8 / 91 / 95 % | 42,2 / 67,2 / 70,3 % |
 
 Ces taux sont des estimations pour le profil standard du modèle. La navigation Minecraft réelle, les collisions, les obstacles, la tactique humaine, les ticks réseau et les particularités de Paper demanderont une validation en jeu. La progression n'est pas strictement monotone, notamment après le déverrouillage de nouveaux types de créatures et les ajustements des boss. La version 1.5.2 du plugin et le serveur de test demeurent au même état. Prochaine étape après validation par l'utilisateur : implémenter les valeurs et règles retenues, puis comparer aux tests réels en jeu.
+
+## 21 décembre 2026 — application de l'équilibrage simulé (version 1.6.0, Claude Code)
+
+Demande de l'utilisateur : appliquer les valeurs et règles de `simulations/RAPPORT.md` (variante « groupes successifs »), en respectant les rôles validés, puis installer sur le serveur de test. Travail en cours, détails ci-dessous mis à jour au fil de l'eau.
+
+### État du code avant modification (1.5.2)
+
+- Cadences de mêlée réglées par le plugin pour le Coureur (14 ticks), le Colosse (32), l'Assassin (27) et le Chef (30) seulement. Le Traqueur, le Démolisseur et le Père Noël gardaient l'attaque vanilla du zombie (20 ticks).
+- Fiole de dégâts du Lutin de glace : potion vanilla de dégâts instantanés (6 PV, 12 au tier 4), indépendante du réglage de dégâts.
+- Cadeau de l'Artificier : explosion vanilla de puissance 1,6 + 0,2 par tier, indépendante du réglage de dégâts.
+- Vagues : tout l'effectif apparaît d'un coup, sans tenir compte du nombre de joueurs. Seules les invocations du Père Noël (2 Coureurs toutes les 15 s) arrivaient en cours de vague.
+
+### Valeurs appliquées
+
+Valeurs par défaut du code (`Role` dans `src/Lutins.java`), reprises du rapport sans modification. PV et dégâts au tier 1, multipliés par 1 / 1,25 / 1,5 / 1,75 / 2 selon le tier. Vitesse et cadence identiques à tous les tiers.
+
+| Lutin | PV | Dégâts | Vitesse | Attaque |
+| --- | ---: | ---: | ---: | ---: |
+| Coureur | 12 | 2 | 0,35 | 16 ticks (0,8 s) |
+| Traqueur | 24 | 4,5 | 0,27 | 20 ticks (1 s) |
+| Colosse | 48 | 8 | 0,21 | 32 ticks (1,6 s) |
+| Lutin de glace | 18 | 2 | 0,25 | 60 ticks (3 s) |
+| Artificier | 18 | 11 | 0,24 | 70 ticks (3,5 s) |
+| Assassin | 12 | 8 | 0,37 | 27 ticks (1,35 s) |
+| Démolisseur | 42 | 7 | 0,22 | 28 ticks (1,4 s) |
+| Bonhomme de neige | 30 | 4 | 0,22 | 20 ticks (1 s) |
+| Chef des lutins | 135 | 11 | 0,25 | 30 ticks (1,5 s) |
+| Père Noël corrompu | 300 | 12 | 0,25 | 20 ticks (1 s) |
+
+- La cadence est maintenant un champ de `Role` (`attack`, en ticks). Tous les lutins de mêlée (Coureur, Traqueur, Colosse, Assassin, Démolisseur, Chef, Père Noël) passent par l'objectif de mêlée du plugin ; le Traqueur, le Démolisseur et le Père Noël n'utilisent plus l'attaque vanilla. Les lanceurs utilisent la même valeur entre deux tirs.
+- Le réglage de dégâts du menu pilote désormais aussi :
+  - la fiole de dégâts du Lutin de glace (tirage à 20 %, inchangé) : dégâts magiques égaux au double des dégâts du lutin, armure ignorée, pleins sur un coup direct et décroissants jusqu'à 4 blocs. Soit 4 PV au tier 1 et 8 au tier 5, au lieu de 6 puis 12 avec la potion vanilla. La lenteur (60 %) et le poison (20 %) ne changent pas ;
+  - l'explosion du cadeau de l'Artificier : plus d'explosion vanilla. Effet visuel et sonore, puis dégâts d'explosion (armure et protection contre les explosions comptées) de 110 % des dégâts au centre à 55 % à 3 blocs. Le joueur touché (ou le plus proche) prend le plein montant, les autres joueurs dans le rayon la moitié, comme dans le modèle. Légère poussée. Les blocs fragiles cassent toujours dans un rayon de 1.
+- Les surcharges du serveur de test (`lutins.coureur.pv: 12`, `lutins.traqueur.pv: 24`) sont égales aux nouvelles valeurs et ont été laissées.
+
+### Hordes : groupes successifs
+
+Nouvelle classe pure `src/Horde.java`, testée par `tests/HordeTest.java` (le test vérifie les tableaux du rapport et rejoue les 30 vagues pour 1 à 6 joueurs).
+
+- Nombre de joueurs : joueurs en survie ou aventure, pack chargé, au début de la vague. Il reste fixe jusqu'à la fin de la vague.
+- Effectif total de la vague : effectif de référence de `Progression.size()` × 28 % (1 joueur), 50 % (2), 65 % (3), 80 % (4), puis +10 points par joueur au-delà de 4, plafonné à 100 %. Arrondi, au moins 1. Le boss s'ajoute en vague 6.
+- Lutins en vie en même temps (boss et invocations compris) : 2 (1 joueur), 3 (2), 5 (3), 6 (4), puis 1,5 par joueur arrondi.
+- Renfort : quand au plus la moitié du plafond est en vie et au moins 3 secondes de combat après le groupe précédent, le plugin complète jusqu'au plafond autour d'un combattant au hasard (24 à 36 blocs, comme les autres apparitions). Un lutin sans emplacement libre attend le groupe suivant. La vague n'est finie qu'une fois les renforts épuisés ; le rappel en fin de durée maximale supprime aussi les renforts restants.
+- Le boss arrive dans le premier groupe. Les invocations du Père Noël ne dépassent pas le plafond (0 à 2 Coureurs selon la place libre).
+- Tableau : une ligne « RENFORTS » indique les lutins encore à venir (police `noel:h36` ajoutée, le tableau peut faire 14 lignes). Annonce et journal du serveur donnent le total, le premier groupe, le plafond et chaque renfort.
+- Menu : la fiche de la vague donne les effectifs pour 1, 2 et 4 joueurs ; chaque fiche de lutin donne sa cadence et sa vitesse.
+
+Effectif total (plafond simultané) obtenu, boss compris en vague 6 :
+
+| Vague | 1 joueur | 2 joueurs | 3 joueurs | 4 joueurs | 6 joueurs |
+|---|---:|---:|---:|---:|---:|
+| T1 V1 | 1 (2) | 1 (3) | 1 (5) | 2 (6) | 2 (9) |
+| T1 V5 | 1 (2) | 2 (3) | 3 (5) | 3 (6) | 4 (9) |
+| T1 V6 (boss) | 2 (2) | 2 (3) | 2 (5) | 3 (6) | 3 (9) |
+| T2 V5 | 2 (2) | 4 (3) | 5 (5) | 6 (6) | 8 (9) |
+| T2 V6 (boss) | 2 (2) | 3 (3) | 4 (5) | 4 (6) | 5 (9) |
+| T3 V5 | 3 (2) | 6 (3) | 8 (5) | 10 (6) | 12 (9) |
+| T3 V6 (boss) | 3 (2) | 4 (3) | 5 (5) | 6 (6) | 7 (9) |
+| T4 V5 | 4 (2) | 8 (3) | 10 (5) | 13 (6) | 16 (9) |
+| T4 V6 (boss) | 3 (2) | 5 (3) | 6 (5) | 7 (6) | 9 (9) |
+| T5 V5 | 6 (2) | 10 (3) | 13 (5) | 16 (6) | 20 (9) |
+| T5 V6 (boss) | 4 (2) | 6 (3) | 8 (5) | 9 (6) | 11 (9) |
+
+La table complète des 30 vagues s'obtient avec `java -ea -cp .build/tests noel.HordeTest table`.
+
+### Boss adaptés au nombre de joueurs
+
+Coefficients du rapport appliqués aux PV et dégâts du boss, après le multiplicateur du tier (dégâts de mêlée, attaque de zone du Chef et projectiles du Père Noël compris). La barre de vie et le journal du serveur donnent les valeurs obtenues.
+
+| Boss | 1 joueur | 2 joueurs | 3 joueurs* | 4 joueurs | 6 joueurs* |
+| --- | --- | --- | --- | --- | --- |
+| Chef T1, T2, T4 (PV / dégâts) | ×0,30 / ×0,65 | ×0,50 / ×0,75 | ×0,675 / ×0,825 | ×0,85 / ×0,90 | ×1 / ×1 |
+| Chef T3 | ×0,24 / ×0,50 | ×0,45 / ×0,65 | ×0,65 / ×0,775 | ×0,85 / ×0,90 | ×1 / ×1 |
+| Père Noël T5 | ×0,16 / ×0,40 | ×0,32 / ×0,55 | ×0,46 / ×0,64 | ×0,60 / ×0,73 | ×0,80 / ×0,83 |
+
+\* Non simulés : 3 joueurs est la moyenne de 2 et 4 ; au-delà de 4, +0,10 par joueur pour les PV et +0,05 pour les dégâts, plafonnés à ×1.
+
+### Choix faits sans simulation (à valider en jeu)
+
+- Effectifs, plafonds et coefficients de boss pour 3 joueurs et pour plus de 4 joueurs (interpolation ou extrapolation, voir plus haut).
+- Forme exacte de la décroissance des dégâts de fiole (comme le jeu : 1 − distance/4) et d'explosion (110 % → 55 % sur 3 blocs).
+- Les renforts apparaissent à 24-36 blocs : il leur faut plusieurs secondes pour rejoindre le combat, ce que le modèle ne compte pas. Les vagues en plusieurs groupes peuvent donc durer plus longtemps que prévu ; la durée maximale du combat (90 s sur le serveur de test) peut devenir trop courte aux tiers 4 et 5.
+- La fiole de dégâts du Lutin de glace est plus faible qu'en 1.5.2 (4 PV au lieu de 6 au tier 1, 8 au lieu de 12 au tier 4+) : c'est la valeur du rapport.
+
+### Vérifications
+
+- Tests : `ClockTest`, `ProgressionTest` et le nouveau `HordeTest` passent. `HordeTest` retrouve exactement les effectifs et coefficients du rapport pour 1, 2 et 4 joueurs, vérifie que le plafond n'est jamais dépassé et que tous les lutins prévus finissent par venir.
+- Compilation de `Lutins-Paper-1.6.0.jar` et du pack, installation sur le serveur de test le 21 décembre 2026 à 09:14 (JAR 1.5.2 retiré). Le plugin démarre sans erreur (« Lutins actifs sur noel-paper … T3 • Vague 6/6 • Boss | Record T3 V6 ») et le pack servi en local est identique à `dist/lutins.zip`.
+- Rien n'a encore été joué avec la 1.6.0. Aucun combat réel n'a donc encore été comparé aux simulations.
+- Le serveur garde `vagues-arretees: true` et `pack-public-version: 1.4.1` : les autres PC du réseau reçoivent toujours l'ancien pack public, sans la police `h36` ni les armes. Pas de release 1.6.0.
+
+### À tester en jeu
+
+1. Solo, puis à deux : vérifier l'effectif annoncé, le plafond de lutins en vie, l'arrivée des renforts et la ligne « RENFORTS » du tableau.
+2. Lutin de glace : fiole de dégâts (environ 6 PV au tier 3, armure ignorée), lenteur et poison.
+3. Artificier : explosion sans dégâts de bloc hors blocs fragiles, dégâts plus forts au centre, moitié pour un second joueur proche.
+4. Cadences : le Traqueur, le Démolisseur et le Père Noël ont maintenant une cadence réglée par le plugin ; vérifier qu'ils attaquent et se déplacent normalement.
+5. Boss T3 V6 (vague en cours) : PV et dégâts adaptés au nombre de joueurs (le journal du serveur affiche les valeurs).
+6. Durée des vagues aux tiers 4 et 5 avec les renforts.

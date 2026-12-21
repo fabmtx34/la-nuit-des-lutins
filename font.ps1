@@ -27,7 +27,7 @@ $bmp.Dispose()
 $space=[ordered]@{' '=4}
 foreach($i in -16,-8,-4,-2,-1,1,2,4,8,16){$space[[string][char](0xe100+$i)]=$i}
 @{providers=@(@{type='space';advances=$space})} | ConvertTo-Json -Depth 6 | Set-Content "$base/font/shift.json"
-for($up=46;$up -le 246;$up+=10){
+for($up=36;$up -le 246;$up+=10){
     $provider=[ordered]@{type='bitmap';file='noel:font/mini.png';height=248;ascent=$up;chars=@($chars)}
     @{providers=@($provider;@{type='space';advances=@{' '=4}})} | ConvertTo-Json -Depth 6 | Set-Content "$base/font/h$up.json"
 }

@@ -13,8 +13,9 @@ vagues-actives: true
 # UUID supplémentaires autorisés à ouvrir /lutins
 administrateurs: []
 # PV et dégâts de base, modifiables avec /lutins. Multipliés par 1,25 à chaque tier.
+# Sans réglage, les valeurs de l'équilibrage 1.6.0 s'appliquent (voir README).
 # Exemple :
 # lutins:
-#   coureur: {pv: 14, degats: 3}
-#   chef: {pv: 120, degats: 8}
+#   coureur: {pv: 12, degats: 2}
+#   chef: {pv: 135, degats: 11}
 # Types : coureur, traqueur, colosse, glace, artificier, voleur, demolisseur, bonhomme, chef, perenoel
