@@ -412,6 +412,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         player.sendMessage(visible?"Tableau affiché.":"Tableau masqué.");
     }
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String label,String[] args){
+        if(!cmd.getName().equalsIgnoreCase("lutins"))return null;
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
             choices.add("hud");choices.add("noel");choices.add("hub");
@@ -456,6 +457,14 @@ public final class Lutins extends JavaPlugin implements Listener {
         return sb.toString();
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
+        // Raccourcis /noel et /hub : même effet que /lutins noel et /lutins hub.
+        if(cmd.getName().equalsIgnoreCase("noel")||cmd.getName().equalsIgnoreCase("hub")){
+            var full=new String[args.length+1];
+            full[0]=cmd.getName().toLowerCase(Locale.ROOT);
+            System.arraycopy(args,0,full,1,args.length);
+            travel(sender,full,full[0].equals("noel"));
+            return true;
+        }
         if(args.length==0){openAdmin(sender);return true;}
         if(args.length==1 && args[0].equalsIgnoreCase("recharger")){
             if(sender instanceof Player player && !admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}

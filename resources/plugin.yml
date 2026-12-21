@@ -7,6 +7,12 @@ commands:
   lutins:
     description: Administration des vagues, fin du test et affichage
     usage: /lutins
+  noel:
+    description: Aller au monde de Noël
+    usage: /noel
+  hub:
+    description: Revenir au monde d'accueil
+    usage: /hub
 permissions:
   lutins.admin:
     default: op
