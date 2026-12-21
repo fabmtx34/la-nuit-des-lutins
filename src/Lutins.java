@@ -699,14 +699,17 @@ public final class Lutins extends JavaPlugin implements Listener {
         track(z,r);
         if(getConfig().getBoolean("debug-equipement",false)){
             var id=z.getUniqueId();
-            Bukkit.getScheduler().runTaskLater(this,()->{
-                var e=Bukkit.getEntity(id);
-                if(!(e instanceof Mob mob)){getLogger().info("Équipement "+r.id+" : lutin disparu");return;}
-                var hand=mob.getEquipment().getItemInMainHand();
-                var meta=hand.hasItemMeta()?hand.getItemMeta():null;
-                getLogger().info("Équipement "+r.id+" (vague) : main="+hand.getType()+", modèle="+(meta!=null&&meta.hasItemModel()?meta.getItemModel():"aucun")
-                    +", données="+(meta!=null?meta.getCustomModelDataComponent().getStrings():"aucune")+", tête="+mob.getEquipment().getHelmet().getType());
-            },20);
+            for(int delay:new int[]{20,100,300}){
+                Bukkit.getScheduler().runTaskLater(this,()->{
+                    var e=Bukkit.getEntity(id);
+                    if(!(e instanceof Mob mob)){getLogger().info("Équipement "+r.id+" +"+delay/20+" s : lutin disparu");return;}
+                    var hand=mob.getEquipment().getItemInMainHand();
+                    var meta=hand.hasItemMeta()?hand.getItemMeta():null;
+                    getLogger().info("Équipement "+r.id+" +"+delay/20+" s : main="+hand.getType()+", modèle="+(meta!=null&&meta.hasItemModel()?meta.getItemModel():"aucun")
+                        +", données="+(meta!=null?meta.getCustomModelDataComponent().getStrings():"aucune")+", tête="+mob.getEquipment().getHelmet().getType()
+                        +", monde="+mob.getWorld().getName()+", cible="+(mob.getTarget()==null?"aucune":mob.getTarget().getName()));
+                },delay);
+            }
         }
         change(r,"apparus");
         if(target!=null)z.setTarget(target);
