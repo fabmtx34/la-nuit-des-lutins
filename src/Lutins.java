@@ -64,8 +64,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
     }
     // Base health and damage, editable in /lutins, before the tier multiplier.
-    private double baseHp(Role r){return getConfig().getDouble("lutins."+r.id+".pv",r.hp);}
-    private double baseDamage(Role r){return getConfig().getDouble("lutins."+r.id+".degats",r.damage);}
+    double baseHp(Role r){return getConfig().getDouble("lutins."+r.id+".pv",r.hp);}
+    double baseDamage(Role r){return getConfig().getDouble("lutins."+r.id+".degats",r.damage);}
     private static String decimal(double v){
         return new java.text.DecimalFormat("0.##",java.text.DecimalFormatSymbols.getInstance(Locale.FRANCE)).format(v);
     }
@@ -74,7 +74,9 @@ public final class Lutins extends JavaPlugin implements Listener {
     private File file;
     private YamlConfiguration stats;
     private boolean dirty;
-    private HttpServer http;
+    HttpServer http;
+    /** Automated test bench in a separate flat world (src/Banc.java). */
+    Banc banc;
     private String url;
     private byte[] hash;
     private final UUID packId=UUID.fromString("33c37ca5-e132-4c64-b180-46108b795444");
@@ -90,6 +92,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         stats=YamlConfiguration.loadConfiguration(file);
         progression=new Progression(stats.getInt("progression.vague"),stats.getInt("progression.record"));
         try {startPack();} catch(Exception e){throw new IllegalStateException("Vérifier adresse, port et url-pack",e);}
+        // The bench dashboard is served from the start; its world is only created by a campaign.
+        banc=new Banc(this);
         Bukkit.getPluginManager().registerEvents(this,this);
         waveKey=new NamespacedKey(this,"wave");
         damageKey=new NamespacedKey(this,"degats");
@@ -140,6 +144,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     @Override public void onDisable(){
         for(var session:List.copyOf(previews.values()))clearPreview(session);
+        if(banc!=null)banc.shutdown();
         for(var p:Bukkit.getOnlinePlayers())if(p.getOpenInventory().getTopInventory().getHolder() instanceof AdminMenu)p.closeInventory();
         if(http!=null)http.stop(0);
         if(bossBar!=null)bossBar.removeAll();
@@ -172,7 +177,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(e.getStatus()==PlayerResourcePackStatusEvent.Status.SUCCESSFULLY_LOADED)ready.add(e.getPlayer().getUniqueId());
         getLogger().info("Pack "+e.getPlayer().getName()+" : "+e.getStatus());
     }
-    private Role role(Entity e){
+    Role role(Entity e){
         if(!(e instanceof Mob))return null;
         String id=e.getPersistentDataContainer().get(key,PersistentDataType.STRING);
         return id==null?null:Role.of(id);
@@ -299,9 +304,11 @@ public final class Lutins extends JavaPlugin implements Listener {
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
             choices.add("hud");
-            if(admin(p))choices.add("reset-test");
+            if(admin(p)){choices.add("reset-test");choices.add("banc");}
         }else if(args.length==2 && args[0].equalsIgnoreCase("hud")){
             choices.add("on");choices.add("off");
+        }else if(args.length==2 && args[0].equalsIgnoreCase("banc")){
+            choices.addAll(Banc.COMMANDS);
         }
         if(args.length>0)choices.removeIf(choice->!choice.startsWith(args[args.length-1].toLowerCase(Locale.ROOT)));
         return choices;
@@ -311,6 +318,12 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(args.length==1 && args[0].equalsIgnoreCase("reset-test")){
             if(sender instanceof Player player && admin(player))resetPreview(player);
             else sender.sendMessage("Accès réservé aux administrateurs des lutins.");
+            return true;
+        }
+        if(args[0].equalsIgnoreCase("banc")){
+            if(sender instanceof Player player && !admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}
+            if(banc==null)banc=new Banc(this);
+            banc.command(sender,Arrays.copyOfRange(args,1,args.length));
             return true;
         }
         if(args[0].equalsIgnoreCase("hud") && sender instanceof Player player){
@@ -326,11 +339,17 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     @EventHandler(ignoreCancelled=true)
     public void convert(EntityTransformEvent e){if(role(e.getEntity())!=null)e.setCancelled(true);}
+    // Elves never burn in daylight. setShouldBurnInDay alone let the invisible Assassin arrive in flames.
+    // Only the plain event is daylight; fire from a block or an entity comes through its subclasses.
+    @EventHandler(ignoreCancelled=true)
+    public void sunlight(EntityCombustEvent e){
+        if(e.getClass()==EntityCombustEvent.class && role(e.getEntity())!=null)e.setCancelled(true);
+    }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.MONITOR)
     public void death(EntityDeathEvent e){
         var r=role(e.getEntity());
         if(r==null)return;
-        if(preview(e.getEntity())){
+        if(preview(e.getEntity()) || banc!=null && banc.elf(e.getEntity())){
             e.getDrops().clear();e.setDroppedExp(0);forget(e.getEntity());return;
         }
         change(r,"morts");
@@ -345,7 +364,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         var r=role(e.getEntity());
         var cause=e.getCause();
         if(r==null)return;
-        if(preview(e.getEntity())){forget(e.getEntity());return;}
+        if(preview(e.getEntity()) || banc!=null && banc.elf(e.getEntity())){forget(e.getEntity());return;}
         if(cause==EntityRemoveEvent.Cause.UNLOAD || cause==EntityRemoveEvent.Cause.DEATH)return;
         change(r,"disparus");
         forget(e.getEntity());
@@ -357,7 +376,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
     }
     // Health bar shown above the head as the custom name, updated on damage and healing.
-    private void healthBar(LivingEntity e,Role r,double health){
+    void healthBar(LivingEntity e,Role r,double health){
         if(r==Role.ASSASSIN && assassinHidden(e))return;
         double max=e.getAttribute(Attribute.MAX_HEALTH).getValue(),ratio=Math.clamp(health/max,0,1);
         int filled=health<=0?0:Math.max(1,(int)Math.ceil(10*ratio));
@@ -428,7 +447,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(session==null || !session.active.contains(e.getEntity().getUniqueId()) || !session.owner.equals(e.getTarget().getUniqueId()))e.setCancelled(true);
             return;
         }
-        if(r==Role.BONHOMME && e.getTarget()!=null && !(e.getTarget() instanceof Player))e.setCancelled(true);
+        if(r==Role.BONHOMME && e.getTarget()!=null && !(e.getTarget() instanceof Player) && !fighter(e.getTarget()))e.setCancelled(true);
     }
 
     private void attribute(LivingEntity e,Attribute a,double value){
@@ -458,13 +477,15 @@ public final class Lutins extends JavaPlugin implements Listener {
                 .type(io.papermc.paper.datacomponent.item.SwingAnimation.Animation.STAB).duration(8));
         return dagger;
     }
-    private void dress(Mob m,Role r){
+    private void dress(Mob m,Role r){dress(m,r,progression.multiplier());}
+    /** Dresses an elf with the health and damage of a tier multiplier. */
+    void dress(Mob m,Role r,double factor){
         m.getPersistentDataContainer().set(key,PersistentDataType.STRING,r.id);
         m.setCanPickupItems(false);m.setRemoveWhenFarAway(true);
         if(m instanceof Zombie z){z.setAdult();z.setShouldBurnInDay(false);}
         if(m instanceof AbstractSkeleton sk)sk.setShouldBurnInDay(false);
         if(m instanceof Snowman snow)snow.setDerp(false);
-        double factor=progression.multiplier(),hp=Math.max(1,baseHp(r)*factor),damage=Math.max(0,baseDamage(r)*factor);
+        double hp=Math.max(1,baseHp(r)*factor),damage=Math.max(0,baseDamage(r)*factor);
         attribute(m,Attribute.SCALE,r.scale);
         attribute(m,Attribute.MAX_HEALTH,hp);m.setHealth(hp);
         healthBar(m,r,hp);
@@ -474,11 +495,16 @@ public final class Lutins extends JavaPlugin implements Listener {
         // Damage of thrown gifts, potions and snowballs.
         m.getPersistentDataContainer().set(damageKey,PersistentDataType.DOUBLE,damage);
         if(r==Role.ASSASSIN)m.setSilent(true);
-        if(r==Role.COLOSSE || r==Role.DEMOLISSEUR)attribute(m,Attribute.ATTACK_KNOCKBACK,2);
+        if(r==Role.COLOSSE || r==Role.DEMOLISSEUR){
+            attribute(m,Attribute.ATTACK_KNOCKBACK,2);
+            // Tanks recoil three quarters of a normal elf (resistance 0.25); the boss half (0.5).
+            attribute(m,Attribute.KNOCKBACK_RESISTANCE,.25);
+        }
         if(r.boss()){
             attribute(m,Attribute.ATTACK_KNOCKBACK,3);
-            // No knockback resistance: the boss must recoil when hit, like the other elves.
-            attribute(m,Attribute.KNOCKBACK_RESISTANCE,0);
+            // Half the recoil of a normal elf: still visible when hit (0.8 hid it, 0 let the bench bots
+            // push the boss back at every sword hit, so that it almost never struck).
+            attribute(m,Attribute.KNOCKBACK_RESISTANCE,.5);
             m.setGlowing(true);
         }
         equipCostume(m,r);
@@ -525,11 +551,11 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(r==Role.ASSASSIN || r==Role.COUREUR){eq.setItemInOffHand(hand.clone());eq.setItemInOffHandDropChance(0f);}
         }
     }
-    private boolean assassinHidden(Entity assassin){
+    boolean assassinHidden(Entity assassin){
         return assassin.getPersistentDataContainer().has(assassinHiddenKey,PersistentDataType.BYTE);
     }
 
-    private void hideAssassin(Mob assassin){
+    void hideAssassin(Mob assassin){
         assassin.getPersistentDataContainer().set(assassinHiddenKey,PersistentDataType.BYTE,(byte)1);
         assassin.getEquipment().clear();
         assassin.customName(null);
@@ -628,12 +654,11 @@ public final class Lutins extends JavaPlugin implements Listener {
 
     private void cleave(Mob attacker,LivingEntity primary){
         double damage=attacker.getPersistentDataContainer().getOrDefault(damageKey,PersistentDataType.DOUBLE,4.0)*.5;
-        for(var victim:attacker.getLocation().getNearbyPlayers(3)){
-            if(victim.equals(primary) || victim.getGameMode()!=GameMode.SURVIVAL && victim.getGameMode()!=GameMode.ADVENTURE
-                || !attacker.hasLineOfSight(victim))continue;
+        for(var victim:attacker.getLocation().getNearbyLivingEntities(3)){
+            if(victim.equals(primary) || !fighter(victim) || !attacker.hasLineOfSight(victim))continue;
             victim.damage(damage,attacker);
         }
-        world.spawnParticle(Particle.SWEEP_ATTACK,attacker.getLocation().add(0,1.3,0),1);
+        attacker.getWorld().spawnParticle(Particle.SWEEP_ATTACK,attacker.getLocation().add(0,1.3,0),1);
     }
     private void installWeaponGoal(Entity entity,Role role){
         // Every melee elf uses this goal, so its attack interval is the one of its role.
@@ -660,9 +685,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         @Override public EnumSet<GoalType> getTypes(){return EnumSet.of(GoalType.MOVE,GoalType.LOOK);}
         @Override public boolean shouldActivate(){
             var target=mob.getTarget();
-            return mob.isAware() && target instanceof Player p && p.isValid() && !p.isDead()
-                && p.getWorld()==mob.getWorld()
-                && (p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE);
+            return mob.isAware() && target!=null && target.isValid() && !target.isDead()
+                && target.getWorld()==mob.getWorld() && fighter(target);
         }
         @Override public boolean shouldStayActive(){return shouldActivate();}
         @Override public void start(){nextPath=0;nextShot=mob.getWorld().getGameTime()+20;}
@@ -701,8 +725,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         away.normalize();
         for(double angle:new double[]{0,Math.PI/4,-Math.PI/4,Math.PI/2,-Math.PI/2}){
             var candidate=ground(origin.clone().add(away.clone().rotateAroundY(angle).multiply(5)));
-            if(candidate==null || !world.isChunkLoaded(candidate.getBlockX()>>4,candidate.getBlockZ()>>4)
-                || !world.getWorldBorder().isInside(candidate) || Math.abs(candidate.getY()-origin.getY())>2
+            if(candidate==null || !mob.getWorld().isChunkLoaded(candidate.getBlockX()>>4,candidate.getBlockZ()>>4)
+                || !mob.getWorld().getWorldBorder().isInside(candidate) || Math.abs(candidate.getY()-origin.getY())>2
                 || candidate.distanceSquared(target.getLocation())<=origin.distanceSquared(target.getLocation()))continue;
             if(mob.getPathfinder().moveTo(candidate,speed))return true;
         }
@@ -722,12 +746,12 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(mob instanceof Snowman snowman)goals.removeGoal(snowman,VanillaGoal.RANGED_ATTACK);
         goals.addGoal(mob,2,goal);
     }
-    private void track(Entity e,Role r){
+    void track(Entity e,Role r){
         installRangedGoal(e,r);
         installWeaponGoal(e,r);
         if(r==Role.DEMOLISSEUR || r==Role.BONHOMME || r==Role.PERENOEL)specials.put(e.getUniqueId(),r);
     }
-    private void forget(Entity e){
+    void forget(Entity e){
         UUID id=e.getUniqueId();
         specials.remove(id);lastThrow.remove(id);
     }
@@ -767,17 +791,17 @@ public final class Lutins extends JavaPlugin implements Listener {
             item.setItemMeta(meta);
             potion.setItem(item);
             m.swingMainHand();
-            world.playSound(m.getLocation(),Sound.ENTITY_WITCH_THROW,1f,1.2f);
+            m.getWorld().playSound(m.getLocation(),Sound.ENTITY_WITCH_THROW,1f,1.2f);
         }else if(r==Role.BONHOMME){
             var snowball=m.launchProjectile(Snowball.class,dir.clone().normalize().multiply(1.25));
             snowball.setItem(weapon(Material.SNOWBALL,"snowball","frost_ball"));
-            world.playSound(m.getLocation(),Sound.ENTITY_SNOWBALL_THROW,.7f,1.3f);
+            m.getWorld().playSound(m.getLocation(),Sound.ENTITY_SNOWBALL_THROW,.7f,1.3f);
         }else{
             var gift=m.launchProjectile(Snowball.class,dir);
             gift.setItem(weapon(Material.RED_SHULKER_BOX,"red_shulker_box","christmas_gift"));
             m.swingMainHand();
             gift.getPersistentDataContainer().set(giftKey,PersistentDataType.BYTE,(byte)1);
-            world.playSound(m.getLocation(),Sound.ENTITY_SNOWBALL_THROW,1f,.6f);
+            m.getWorld().playSound(m.getLocation(),Sound.ENTITY_SNOWBALL_THROW,1f,.6f);
         }
     }
     @EventHandler public void projectileHit(ProjectileHitEvent e){
@@ -793,15 +817,15 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(!(p instanceof Snowball))return;
         if(r==Role.ARTIFICIER && p.getPersistentDataContainer().has(giftKey)){
             explodeGift(shooter,p,e.getHitEntity(),damage);
-        }else if((r==Role.BONHOMME || r==Role.PERENOEL) && e.getHitEntity() instanceof Player target){
+        }else if((r==Role.BONHOMME || r==Role.PERENOEL) && e.getHitEntity() instanceof LivingEntity target && fighter(target)){
             target.damage(r==Role.PERENOEL?damage*.6:damage,shooter);
         }
     }
     /** Players a projectile of this elf may hurt: fighters in survival or adventure, only the tester for a preview. */
-    private List<Player> victims(Mob shooter,Location at,double radius){
+    private List<LivingEntity> victims(Mob shooter,Location at,double radius){
         PreviewSession session=preview(shooter)?previewOwner(shooter):null;
-        return at.getNearbyPlayers(radius).stream()
-            .filter(v->v.getGameMode()==GameMode.SURVIVAL || v.getGameMode()==GameMode.ADVENTURE)
+        return at.getNearbyLivingEntities(radius).stream()
+            .filter(this::fighter)
             .filter(v->!preview(shooter) || session!=null && session.owner.equals(v.getUniqueId()))
             .toList();
     }
@@ -819,15 +843,15 @@ public final class Lutins extends JavaPlugin implements Listener {
     // The player hit, or the nearest one, takes 110 % at the centre down to 55 % at 3 blocks; others take half.
     private void explodeGift(Mob shooter,Projectile gift,Entity hit,double damage){
         var at=gift.getLocation();
-        world.spawnParticle(Particle.EXPLOSION,at,1);
-        world.playSound(at,Sound.ENTITY_GENERIC_EXPLODE,1f,1.1f);
+        at.getWorld().spawnParticle(Particle.EXPLOSION,at,1);
+        at.getWorld().playSound(at,Sound.ENTITY_GENERIC_EXPLODE,1f,1.1f);
         breakFragile(at,1);
         var source=org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.EXPLOSION)
             .withCausingEntity(shooter).withDirectEntity(gift).withDamageLocation(at).build();
         var nearby=new ArrayList<>(victims(shooter,at,3));
         if(nearby.isEmpty())return;
         nearby.sort(Comparator.comparingDouble(v->v.getBoundingBox().getCenter().distanceSquared(at.toVector())));
-        Player main=hit instanceof Player h && nearby.contains(h)?h:nearby.getFirst();
+        LivingEntity main=hit instanceof LivingEntity h && nearby.contains(h)?h:nearby.getFirst();
         for(var v:nearby){
             var center=v.getBoundingBox().getCenter();
             double distance=center.distance(at.toVector());
@@ -865,7 +889,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             ball.setItem(weapon(Material.SNOWBALL,"snowball","frost_ball"));
     }
     private void castSanta(Mob santa){
-        if(!(santa.getTarget() instanceof Player target) || !santa.hasLineOfSight(target))return;
+        if(!(santa.getTarget() instanceof LivingEntity target) || !fighter(target) || !santa.hasLineOfSight(target))return;
         double distance=santa.getLocation().distance(target.getLocation());
         if(distance<3 || distance>24)return;
         var aim=target.getEyeLocation().toVector().subtract(santa.getEyeLocation().toVector());
@@ -874,7 +898,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         var bolt=santa.launchProjectile(Snowball.class,aim.normalize().multiply(1.05));
         bolt.setItem(weapon(Material.SNOWBALL,"snowball","dark_magic"));
         santa.swingMainHand();
-        world.playSound(santa.getLocation(),Sound.ENTITY_EVOKER_CAST_SPELL,.8f,.8f);
+        santa.getWorld().playSound(santa.getLocation(),Sound.ENTITY_EVOKER_CAST_SPELL,.8f,.8f);
     }
     private void demolish(Mob m){
         if(!(m.getTarget() instanceof LivingEntity target))return;
@@ -885,7 +909,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             var block=front.getRelative(0,dy,0);
             if(!fragile(block.getType()))continue;
             block.breakNaturally();
-            world.playSound(block.getLocation(),Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR,.8f,1f);
+            block.getWorld().playSound(block.getLocation(),Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR,.8f,1f);
             return;
         }
     }
@@ -894,7 +918,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         var rng=ThreadLocalRandom.current();
         int called=0;
         // Summons count in the simultaneous cap of the wave.
-        int room=members.contains(santa.getUniqueId())?Math.min(2,waveCap-members.size()):2;
+        int room=banc!=null && banc.elf(santa)?banc.room(2)
+            :members.contains(santa.getUniqueId())?Math.min(2,waveCap-members.size()):2;
         if(room<=0)return;
         for(int i=0;i<10 && called<room;i++){
             var pos=santa.getLocation().getBlock().getRelative(rng.nextInt(-3,4),0,rng.nextInt(-3,4));
@@ -903,7 +928,8 @@ public final class Lutins extends JavaPlugin implements Listener {
                 if(feet.isPassable() && feet.getRelative(0,1,0).isPassable() && feet.getRelative(0,-1,0).getType().isSolid()){
                     boolean auto=members.contains(santa.getUniqueId());
                     var recruitPosition=feet.getLocation().add(.5,0,.5);
-                    boolean created=preview(santa)?previewReinforcement(santa,recruitPosition):spawn(recruitPosition,Role.COUREUR,santa.getTarget() instanceof Player p?p:null,auto);
+                    boolean created=banc!=null && banc.elf(santa)?banc.summon(santa,recruitPosition)
+                        :preview(santa)?previewReinforcement(santa,recruitPosition):spawn(recruitPosition,Role.COUREUR,santa.getTarget() instanceof Player p?p:null,auto);
                     if(created){
                         called++;
                         if(auto)waveSize++;
@@ -912,7 +938,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 }
             }
         }
-        if(called>0)world.playSound(santa.getLocation(),Sound.ENTITY_EVOKER_PREPARE_SUMMON,1f,.8f);
+        if(called>0)santa.getWorld().playSound(santa.getLocation(),Sound.ENTITY_EVOKER_PREPARE_SUMMON,1f,.8f);
     }
     private Location spawnNear(Player p,Role role,Location leader,boolean auto){
         var rng=ThreadLocalRandom.current();
@@ -1105,7 +1131,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(pos!=null)centers.put(p.getUniqueId(),pos);
             if(boss!=null && Bukkit.getEntity(boss) instanceof Mob leader){
                 var factor=Horde.boss(progression.tier(),wavePlayers);
-                scaleBoss(leader,factor[0],factor[1]);
+                scaleBoss(leader,factor[0],factor[1],wavePlayers);
             }
         }
         for(int i=0;!pending.isEmpty() && members.size()<waveCap;i++){
@@ -1161,7 +1187,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         for(var p:targets)p.playSound(p.getLocation(),Sound.BLOCK_BELL_USE,.4f,1.2f);
     }
     /** Boss health and damage for the number of players, after the tier multiplier. */
-    private void scaleBoss(Mob leader,double health,double damage){
+    void scaleBoss(Mob leader,double health,double damage,int players){
         var max=leader.getAttribute(Attribute.MAX_HEALTH);
         if(max!=null){
             double hp=Math.max(1,max.getBaseValue()*health);
@@ -1172,8 +1198,13 @@ public final class Lutins extends JavaPlugin implements Listener {
         var data=leader.getPersistentDataContainer();
         data.set(damageKey,PersistentDataType.DOUBLE,data.getOrDefault(damageKey,PersistentDataType.DOUBLE,0.0)*damage);
         healthBar(leader,role(leader),leader.getHealth());
-        getLogger().info("Boss "+role(leader).label+" pour "+wavePlayers+" joueur(s) : PV ×"+decimal(health)+" = "
+        getLogger().info("Boss "+role(leader).label+" pour "+players+" joueur(s) : PV ×"+decimal(health)+" = "
             +decimal(leader.getHealth())+", dégâts ×"+decimal(damage)+" = "+decimal(data.get(damageKey,PersistentDataType.DOUBLE)));
+    }
+    /** Something an elf may hurt: a player in survival or adventure, or a bot of the test bench. */
+    boolean fighter(Entity e){
+        if(e instanceof Player p)return p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE;
+        return banc!=null && banc.bot(e);
     }
     private boolean admin(Player p){
         return p.hasPermission("lutins.admin") || getConfig().getStringList("administrateurs").contains(p.getUniqueId().toString());

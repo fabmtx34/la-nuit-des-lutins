@@ -48,7 +48,7 @@ Les boss sont ensuite adaptés au nombre de joueurs : par exemple le Chef a 30 %
 | Chef des lutins | Grande hache et attaques de zone, boss des tiers 1 à 4. |
 | Père Noël corrompu | Sceptre, projectiles magiques et invocation de deux Coureurs toutes les 15 secondes. |
 
-Les lutins ne se blessent jamais entre eux. Chaque lutin a une barre de PV au-dessus de la tête.
+Les lutins ne se blessent jamais entre eux. Chaque lutin a une barre de PV au-dessus de la tête. Sous les coups, le Colosse et le Démolisseur reculent à 75 % d'un lutin normal, les boss à 50 %. Les lutins ne brûlent pas au soleil.
 
 Le tableau en haut à droite donne, pour la vague en cours, les lutins en vie et les lutins tués de chaque type. Il liste les types du tier en cours, le boss pendant une vague de boss, et tout type présent dans la vague. Pendant le répit, il garde le bilan de la dernière vague.
 
@@ -75,6 +75,15 @@ Les boutons près de la valeur changent une unité. Ceux des extrémités change
 ## Affichage
 
 Le PC serveur reçoit le pack intégré au plugin par la boucle locale. Les autres joueurs reçoivent le même pack depuis la release GitHub de la version installée (`releases/download/v<version>/lutins.zip`). Supprimer une éventuelle option locale `pack-public-version: 1.4.1` pour distribuer les nouvelles armes aux autres PC après la mise à jour. Le pack inclut un shader de texte qui ancre le tableau au bord supérieur droit. `/lutins hud` bascule le tableau. `/lutins hud on` et `/lutins hud off` le règlent directement.
+
+## Banc d'essai
+
+Le banc fait combattre les vrais lutins contre des bots scriptés (profils des simulations), sans joueur connecté, dans un monde plat séparé `banc-essai`. Il ne touche ni à la progression ni aux statistiques.
+
+- `/lutins banc lancer standard j=1,2,4 t=1-5 v=1-6 r=2` lance une campagne ; `/lutins banc vitesse 4` accélère le serveur.
+- `/lutins banc voir` montre l'arène en spectateur avec un panneau des combats ; `/lutins banc retour` ramène le joueur.
+- Tableau de bord : `http://127.0.0.1:8127/banc` (adresse du pack local). Résultats CSV dans `plugins/Lutins/banc/`.
+- Sur un serveur de test, régler `entity-activation-range` à 0 pour le monde `banc-essai` dans `spigot.yml`. Le banc suspend lui-même `pause-when-empty-seconds` pendant une campagne.
 
 ## Développement
 

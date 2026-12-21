@@ -423,3 +423,78 @@ Coefficients du rapport appliqués aux PV et dégâts du boss, après le multipl
 4. Cadences : le Traqueur, le Démolisseur et le Père Noël ont maintenant une cadence réglée par le plugin ; vérifier qu'ils attaquent et se déplacent normalement.
 5. Boss T3 V6 (vague en cours) : PV et dégâts adaptés au nombre de joueurs (le journal du serveur affiche les valeurs).
 6. Durée des vagues aux tiers 4 et 5 avec les renforts.
+
+## 21 décembre 2026 — banc d'essai automatique (Claude Code)
+
+Le banc d'essai fait combattre les vrais lutins du plugin, avec leur IA, contre des bots scriptés. Il tourne sans joueur connecté, dans un monde plat séparé nommé `banc-essai`. Les combats suivent les mêmes règles que le jeu : effectifs `Horde.total`, plafond, renforts, boss adapté au nombre de joueurs, invocations du Père Noël dans la limite du plafond. Le banc ne touche ni à la progression, ni au record, ni aux statistiques du serveur. Le code est dans `src/Banc.java`.
+
+### Commandes (administrateurs des lutins, ou console)
+
+- `/lutins banc lancer [debutant|standard|experimente] [j=1,2,4] [t=1-5] [v=1-6] [r=2] [horde=…] [recul=…] [parade]` : lance une campagne. Valeurs par défaut : profil standard, 1, 2 et 4 bots, tiers 1 à 5, vagues 1 à 6, 2 essais par scénario.
+- `/lutins banc voir` passe le joueur en spectateur au-dessus de l'arène, avec un panneau latéral et une barre de progression. `/lutins banc retour` le ramène à sa position et dans son mode de jeu.
+- `/lutins banc vitesse 1-10` change la vitesse de tout le serveur (×4 tient sans problème : 90 s de jeu en 23 s). Elle revient à ×1 en fin de campagne.
+- `/lutins banc arreter` et `/lutins banc etat`.
+- Tableau de bord web : `http://127.0.0.1:8127/banc` (combat en cours, bots, boss, lutins par type, progression, résultats par tier et nombre de bots comparés au rapport de simulation). Données brutes : `/banc.json` et `/banc.csv`. Chaque campagne écrit aussi un CSV dans `plugins/Lutins/banc/`.
+
+### Les bots
+
+Ce sont des entités `Mannequin` pilotées à chaque tick d'après les profils de `simulations/equilibrage.mjs` :
+- armure et robustesse par tier, Protection répartie sur les pièces, épée, bouclier (blocage aléatoire, 42 % pour le profil standard, sauf magie et poison) ;
+- frappe toutes les 0,85 s à 3 blocs au plus, précision 86 %, 12 % de critiques à ×1,5 ;
+- priorité de cible du modèle (tireurs d'abord, bonus au plus proche, l'Assassin caché n'est pas vu) ;
+- potions de soin (+6 PV sous 8 PV, 6 s entre deux), régénération naturelle avec budget, retraite courte quand 3 lutins sont collés ou sous 8 PV.
+
+Les bots tapent avec la mécanique du jeu (`damage(…, bot)`) : leurs coups repoussent donc les lutins comme ceux d'un joueur.
+
+### Réglages nécessaires sur le serveur de test
+
+- `spigot.yml` : section `world-settings.banc-essai` avec `entity-activation-range` à 0, pour que les entités du banc restent actives sans joueur proche. Sauvegarde de l'original dans le dossier temporaire de la session Claude.
+- `pause-when-empty-seconds=60` dans `server.properties` gelait les mondes une minute après le départ du dernier joueur, alors que le minuteur du plugin continuait : les combats finissaient en « temps écoulé » sans un coup. Le banc met ce réglage à 0 pendant une campagne et le rétablit à la fin (vérifié : il revient à 60).
+- `lancer.ps1` lit maintenant `commandes.txt` chaque seconde et envoie chaque ligne à la console du serveur. C'est ainsi qu'une campagne se lance sans être connecté.
+
+### Résultats de la première campagne (270 combats, profil standard, 3 essais par case)
+
+Vagues ordinaires : très proches des simulations. Taux de victoire du banc contre simulation, en solo / à deux / à quatre :
+
+| Tier | Banc | Simulation |
+|---|---|---|
+| 1 | 100 / 100 / 100 | 100 / 100 / 100 |
+| 2 | 93 / 100 / 100 | 86 / 96 / 99 |
+| 3 | 67 / 93 / 93 | 65 / 83 / 95 |
+| 4 | 80 / 93 / 93 | 70 / 91 / 97 |
+| 5 | 93 / 93 / 100 | 58 / 91 / 95 |
+
+Boss : les bots ont gagné les 42 combats, contre 37 à 95 % prévus. Les compteurs ajoutés ensuite montrent la cause : en 20 à 40 s, le boss ne porte que 0 à 16 coups, alors que le modèle suppose un coup toutes les 1,5 s. Sans résistance au recul, chaque coup d'épée le repousse et il passe son temps à revenir. La simulation ne modélise pas ce recul.
+
+### Essais courts et décisions
+
+- Recul du boss (16 combats par valeur, tiers 2 et 4, 1 et 2 bots). Victoires des bots en solo T2 / à deux T2 / solo T4 / à deux T4 : sans résistance 100 / 75 / 100 / 100 ; résistance 0,5 : 25 / 75 / 75 / 100 ; résistance 0,8 : 50 / 75 / 50 / 100 (simulation : 44 / 69 / 41 / 52). Avec 4 essais par case, l'écart entre 0,5 et 0,8 n'est pas significatif.
+- Décision de l'utilisateur : un lutin normal recule à 100 %, un tank (Colosse, Démolisseur) à 75 % (résistance 0,25), un boss à 50 % (résistance 0,5). Appliqué dans `dress` (`Lutins.java`). L'ancienne valeur 0,8 avait été retirée parce qu'on ne voyait plus le boss reculer ; 0,5 garde un recul visible.
+- Parade (option `parade` du banc, pas encore dans le jeu) : le Colosse et le Démolisseur parent 15 % des coups des bots, le boss 25 %.
+- Horde « en paquets » (option `horde=` du banc, pas encore dans le jeu), demandée parce que les renforts arrivent au compte-gouttes et que les bots se suivent et tuent les lutins un par un :
+  - poids par rôle sous le plafond : `paquets` (Coureur 0,5, autres 1), `paquets-gros` (Coureur 0,5, Colosse et Démolisseur 1,25), `paquets-masse` (Coureur 0,25, Colosse et Démolisseur 1,5) ;
+  - le groupe suivant arrive quand il reste au plus un tiers du plafond occupé (au lieu de la moitié) ;
+  - le groupe se répartit en paquets venus de deux ou trois directions éloignées (au lieu d'un seul point à ±4 blocs).
+  - Au tier 3 (vagues 2 et 4), les variantes ne changent presque rien : en solo ces vagues ne comptent que 2 ou 3 lutins. Un essai sur la vague 5 du tier 5 est en cours.
+- Les lutins ne brûlent plus au soleil : l'Assassin invisible arrivait en flammes (le banc est figé à midi). Événement `EntityCombustEvent` annulé pour les lutins, sauf feu venant d'un bloc ou d'une entité.
+
+- Recul appliqué au jeu, essai de 16 combats de boss (tiers 2 et 4, 1 et 2 bots), victoires en solo T2 / à deux T2 / solo T4 / à deux T4 : sans parade 25 / 50 / 50 / 100 ; avec parade 25 / 50 / 75 / 75 (simulation 44 / 69 / 41 / 52). Avec 4 combats par case, la parade ne change rien de mesurable.
+- Essai tier 5 vague 5 (1, 2 et 4 bots, 6 combats chacun), victoires en solo / à deux / à quatre : horde du jeu 100 / 100 / 100 ; `paquets-masse` 83 / 100 / 100 (un temps écoulé en solo). Les combats durent 52 à 62 s au lieu de 47 à 55 s, les dégâts reçus changent peu. Simulation : 58 / 91 / 95. Au tier 5, les bots gagnent plus souvent que prévu en solo.
+- Le premier ajustement du modèle de prévision (367 combats, recul du boss 0) n'explique que 9 % de l'incertitude des résultats (pseudo-R² de McFadden) : les vagues ordinaires sont presque toutes gagnées, il y a peu d'échecs pour caler la courbe.
+
+### Onglet Rapport (`http://127.0.0.1:8127/banc/rapport`, code dans `src/Rapport.java`)
+
+- Lit tous les CSV de `plugins/Lutins/banc/` (les anciens fichiers sans colonnes horde, recul ou parade sont reconnus : avant 10:27 le 21/12/2026, le boss n'avait pas de résistance au recul, ensuite 0,5).
+- Filtres : configuration (horde, recul du boss, parade), profil, vagues ordinaires ou de boss.
+- Graphique principal : taux de victoire par tier pour 1, 2 et 4 joueurs. Les points sont les taux mesurés avec leur intervalle de confiance à 95 % (Wilson). Le trait plein est la prévision. Les tirets sont la simulation du rapport.
+- Prévision : régression logistique P = 1 / (1 + e^−(a + b ln R + c boss)), calée sur les combats sélectionnés. R est le rapport de force de la vague (loi de Lanchester) : somme des PV des lutins × somme de leurs dégâts par seconde (après armure, Protection et bouclier du profil), divisé par dégâts par seconde × PV effectifs des joueurs (20 PV + 18 de régénération + 6 par potion). La composition moyenne de chaque tier vient de `Progression.pick`, les effectifs de `Horde.total`, les boss de `Horde.boss`.
+- Curseurs : PV des lutins, dégâts des lutins, hausse par tier (+25 % aujourd'hui), taille des hordes. Ils modifient R et déplacent la courbe ; la courbe aux réglages actuels reste affichée en pointillé. Le recul, la parade et la horde ne se règlent qu'en choisissant une configuration déjà jouée.
+- Deux petits graphiques (durée moyenne, dégâts reçus par joueur) et un tableau de toutes les valeurs.
+- Une courbe déplacée reste une estimation à confirmer par une campagne sur le banc.
+
+### Pour la suite
+
+- Arbitrer : variante de horde, parade, puis seulement une nouvelle campagne complète (l'utilisateur ne veut pas de campagne complète avant).
+- Code non encore enregistré sur GitHub au moment d'écrire ces lignes : `src/Banc.java`, `src/Rapport.java`, changements de `Lutins.java` (combat contre les bots, recul, soleil), `Horde.java` (variantes de poids), `build.ps1`, README, journal. `build.ps1` compile `Banc.java` et `Rapport.java`. Le tableau de bord et le rapport sont servis dès le démarrage du plugin ; le monde `banc-essai` n'est créé qu'au lancement d'une campagne. Version installée sur le serveur de test le 21/12/2026 à 10:43.
+- Pour reprendre les essais : serveur de test lancé par `essai-paper/lancer.ps1`, puis écrire une commande par ligne dans `essai-paper/commandes.txt`, par exemple `lutins banc lancer standard j=1,2 t=2,4 v=6 r=4` et `lutins banc vitesse 4`. Résultats en direct sur `/banc`, rapport sur `/banc/rapport`.
+- Les bots sont des joueurs « parfaits » dans leur placement : ils frappent toujours à portée maximale. Les écarts avec un vrai joueur, surtout un enfant, sont à garder en tête.
