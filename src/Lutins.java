@@ -109,9 +109,25 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(list.isEmpty())return Horde.cap(n);
         return n<=list.size()?list.get(n-1):(int)Math.round(list.getLast()*(double)n/list.size());
     }
-    /** Elves of the whole wave for this many players, boss excluded. */
-    int waveTotal(int players){
-        return Math.max(1,(int)Math.round(progression.size()*sizeFactor(progression.tier())*share(players)));
+    /** Places of the first wave of a tier (before the horde share): the file, else the old size factor. */
+    double waveStart(int tier){
+        var list=getConfig().getDoubleList("reglages.vagues-depart");
+        return list.size()>=tier?Math.max(.05,list.get(tier-1)):WaveBudget.legacyStart(tier,sizeFactor(tier));
+    }
+    /** Places added by each following wave of a tier. */
+    double waveStep(int tier){
+        var list=getConfig().getDoubleList("reglages.vagues-montee");
+        return list.size()>=tier?Math.max(0,list.get(tier-1)):WaveBudget.legacyStep(tier,sizeFactor(tier));
+    }
+    double[] waveStarts(){double[] a=new double[Progression.TIERS];for(int t=1;t<=a.length;t++)a[t-1]=waveStart(t);return a;}
+    double[] waveSteps(){double[] a=new double[Progression.TIERS];for(int t=1;t<=a.length;t++)a[t-1]=waveStep(t);return a;}
+    /** Places of the current wave for this many players, boss excluded. */
+    double waveBudget(int players){
+        return WaveBudget.budget(waveStarts(),waveSteps(),progression.tier(),progression.wave(),progression.boss())*share(players);
+    }
+    /** Elf types of the whole wave for this many players, boss excluded: the budget filled with what fits. */
+    List<String> composeWave(int players){
+        return WaveBudget.fill(waveBudget(players),progression.tier(),id->place(Role.of(id)),()->ThreadLocalRandom.current().nextDouble());
     }
     /** Places taken by the elves alive in the wave. */
     private double load(){
@@ -389,8 +405,10 @@ public final class Lutins extends JavaPlugin implements Listener {
         sb.append("},\"pv-par-tier\":").append(getConfig().getDouble("reglages.pv-par-tier",.25));
         sb.append(",\"degats-par-tier\":[");
         for(int t=1;t<=5;t++)sb.append(t>1?",":"").append(damageFactor(t));
-        sb.append("],\"taille-vagues\":[");
-        for(int t=1;t<=5;t++)sb.append(t>1?",":"").append(sizeFactor(t));
+        sb.append("],\"vagues-depart\":[");
+        for(int t=1;t<=5;t++)sb.append(t>1?",":"").append(waveStart(t));
+        sb.append("],\"vagues-montee\":[");
+        for(int t=1;t<=5;t++)sb.append(t>1?",":"").append(waveStep(t));
         sb.append("],\"part-horde\":[");
         for(int n=1;n<=4;n++)sb.append(n>1?",":"").append(share(n));
         sb.append("],\"plafond\":[");
@@ -1273,7 +1291,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         // with at most waveCap elves alive at once. The others come in successive groups.
         wavePlayers=targets.size();
         waveCap=cap(wavePlayers);
-        int size=waveTotal(wavePlayers);
+        var composition=composeWave(wavePlayers);
+        int size=composition.size();
         var groups=new ArrayList<Player>();
         for(var p:targets){
             if(groups.stream().noneMatch(g->g.getLocation().distanceSquared(p.getLocation())<64*64))groups.add(p);
@@ -1282,7 +1301,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         var centers=new HashMap<UUID,Location>();
         memberRole.clear();waveDead.clear();pending.clear();
         combatSecond=0;lastGroup=0;
-        for(int i=0;i<size;i++)pending.add(Role.of(progression.pick(ThreadLocalRandom.current().nextDouble())));
+        for(var id:composition)pending.add(Role.of(id));
         // The boss comes first, in the first group, its escort gathers around it.
         if(progression.boss()){
             Player p=groups.getFirst();
@@ -1624,8 +1643,8 @@ public final class Lutins extends JavaPlugin implements Listener {
             move(10,t>1,Material.RED_STAINED_GLASS_PANE,"« Tier précédent",t>1?"T"+(t-1)+" V1":"déjà au tier 1");
             move(11,i>0,Material.ORANGE_STAINED_GLASS_PANE,"‹ Vague précédente",i>0?Progression.label(i-1):"première vague");
             button(13,progression.boss()?Material.WITHER_SKELETON_SKULL:Material.TARGET,progression.label(),
-                "Lutins pour 1 / 2 / 4 joueurs : "+waveTotal(1)+" / "+waveTotal(2)
-                    +" / "+waveTotal(4)+(progression.boss()?" + le boss":"")+" • PV ×"+decimal(hpFactor(t))+" • dégâts ×"+decimal(damageFactor(t)),
+                "Places de lutins pour 1 / 2 / 4 joueurs : "+decimal(waveBudget(1))+" / "+decimal(waveBudget(2))
+                    +" / "+decimal(waveBudget(4))+(progression.boss()?" + le boss":"")+" • PV ×"+decimal(hpFactor(t))+" • dégâts ×"+decimal(damageFactor(t)),
                 "Places en même temps : "+cap(1)+" / "+cap(2)+" / "+cap(4)+", les autres arrivent en renfort",
                 "Record : "+Progression.label(progression.record())+" • on ne dépasse jamais le record",
                 "Réglable pendant le répit, pas pendant un combat");
