@@ -222,7 +222,7 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 </section>
 <section>
  <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="copyprofile">Copier le profil pour le serveur</button> <button id="serveur">Reprendre les réglages du serveur</button> <button id="reset">Revenir aux réglages du jeu</button></p>
- <p class="muted" id="saved" style="margin:6px 0 0">Tes réglages sont gardés dans ce navigateur, même après avoir fermé la page.</p>
+ <p class="muted" id="saved" style="margin:6px 0 0">Les réglages du serveur sont chargés à l’ouverture de la page.</p>
  <pre id="summary" style="display:none;max-height:22vh;overflow:auto"></pre>
 </section>
 </div>
@@ -497,8 +497,8 @@ function applyServer(S){
  for(const id in S.types||{})for(const k in map){const e=document.querySelector('input[data-role="'+id+'"][data-key="'+map[k]+'"]');
   if(e&&!e.disabled&&S.types[id][k]!==undefined)e.value=+(+S.types[id][k]).toFixed(4);}
  draw();}
-load().then(()=>{GAME=gameConfig();buildInputs();const fresh=localStorage.getItem(KEY)===null;restore();
- serverConfig().then(S=>{if(S&&fresh){applyServer(S);$('saved').textContent='Réglages préremplis avec ceux du serveur. Ils sont ensuite gardés dans ce navigateur.';}});
+load().then(()=>{GAME=gameConfig();buildInputs();restore();
+ serverConfig().then(S=>{if(S){applyServer(S);$('saved').textContent='Réglages du serveur chargés à l’ouverture de la page. Tes essais restent ici jusqu’au rechargement.';}});
  $('serveur').onclick=async()=>{const S=await serverConfig();if(!S){$('saved').textContent='Réglages du serveur indisponibles.';return;}
   if(!confirm('Remplacer les réglages affichés par ceux du serveur ?'))return;applyServer(S);$('saved').textContent='Réglages du serveur repris.';};
  for(const id of ['config','profile','kind'])$(id).addEventListener('input',draw);
