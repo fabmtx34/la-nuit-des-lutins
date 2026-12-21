@@ -221,7 +221,7 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
  <p class="muted" style="margin:4px 0 0">Trait plein : prévision avec tes réglages. Pointillé gris : réglages actuels du jeu. Points : taux mesurés sur le banc.</p>
 </section>
 <section>
- <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="copyprofile">Copier le profil pour le serveur</button> <button id="reset">Revenir aux réglages du jeu</button></p>
+ <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="copyprofile">Copier le profil pour le serveur</button> <button id="serveur">Reprendre les réglages du serveur</button> <button id="reset">Revenir aux réglages du jeu</button></p>
  <p class="muted" id="saved" style="margin:6px 0 0">Tes réglages sont gardés dans ce navigateur, même après avoir fermé la page.</p>
  <pre id="summary" style="display:none;max-height:22vh;overflow:auto"></pre>
 </section>
@@ -486,7 +486,21 @@ function exportText(cfg){
  if(bench)html+='Hausse par tier et parts de horde, sur le banc :<pre>/lutins banc lancer standard j=1,2,4 t=1-5 v=1-5 r=3'+bench+'</pre>';
  if(code.length)html+='Pas encore réglable sur le banc, demande-le-moi : '+[...new Set(code)].join(', ')+'.';
  return html;}
-load().then(()=>{GAME=gameConfig();buildInputs();restore();
+// Remplit les cases avec les réglages en vigueur sur le serveur (config.yml des lutins).
+async function serverConfig(){try{const r=await fetch('/banc/reglages.json');return r.ok?await r.json():null;}catch(err){return null;}}
+function applyServer(S){
+ const set=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null)e.value=+(+v).toFixed(4);};
+ set('g',S['pv-par-tier']);
+ (S['degats-par-tier']||[]).forEach((v,i)=>set('d'+i,v));(S['vagues-depart']||[]).forEach((v,i)=>set('s'+i,v));(S['vagues-montee']||[]).forEach((v,i)=>set('m'+i,v));
+ (S['part-horde']||[]).forEach((v,i)=>set('p'+i,v));(S['plafond']||[]).forEach((v,i)=>set('c'+i,v));
+ const map={pv:'hp',degats:'dmg',cadence:'attack',apparition:'from',frequence:'freq',place:'place'};
+ for(const id in S.types||{})for(const k in map){const e=document.querySelector('input[data-role="'+id+'"][data-key="'+map[k]+'"]');
+  if(e&&!e.disabled&&S.types[id][k]!==undefined)e.value=+(+S.types[id][k]).toFixed(4);}
+ draw();}
+load().then(()=>{GAME=gameConfig();buildInputs();const fresh=localStorage.getItem(KEY)===null;restore();
+ serverConfig().then(S=>{if(S&&fresh){applyServer(S);$('saved').textContent='Réglages préremplis avec ceux du serveur. Ils sont ensuite gardés dans ce navigateur.';}});
+ $('serveur').onclick=async()=>{const S=await serverConfig();if(!S){$('saved').textContent='Réglages du serveur indisponibles.';return;}
+  if(!confirm('Remplacer les réglages affichés par ceux du serveur ?'))return;applyServer(S);$('saved').textContent='Réglages du serveur repris.';};
  for(const id of ['config','profile','kind'])$(id).addEventListener('input',draw);
  $('copy').onclick=async()=>{const text=summary(),box=$('summary');box.textContent=text;box.style.display='block';
   try{await navigator.clipboard.writeText(text);$('saved').textContent='Réglages copiés : colle-les dans ton message à Claude.';}
