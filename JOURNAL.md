@@ -589,3 +589,6 @@ Boss : les bots ont gagné les 42 combats, contre 37 à 95 % prévus. Les compte
 ## État à la fin de la session du 21/12/2026
 Voir le journal du projet voisin `D:\IA\Minecraft\serveur-admin\JOURNAL.md` (section « État à la fin de la session du 21/12/2026 ») : serveurs, versions non publiées (lutins 1.6.1 : /lutins recharger, cadence / apparition / fréquence en configuration, enregistrement des combats réels, état en direct, export de profil), points à vérifier (armes des lutins sur le serveur de test, vague 1 à un seul lutin) et règles de publication.
 - Voir le journal de serveur-admin : budget de places par vague, étape 1 faite (WaveBudget).
+
+## Version 1.6.2 (publiée le 21/12/2026)
+- Page de prévision : quand elle est ouverte depuis la page d'administration (`/banc/prevision` du plugin AdminBlackhole), une barre en haut permet de choisir le serveur, récupérer ses réglages, diffuser les valeurs de la page et gérer des profils. Ouverte directement, elle reste comme avant (réglages du serveur chargés à l'ouverture). Bouton « Copier le profil pour le serveur » retiré. Pack de ressources inchangé.
