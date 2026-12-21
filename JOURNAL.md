@@ -596,12 +596,20 @@ Voir le journal du projet voisin `D:\IA\Minecraft\serveur-admin\JOURNAL.md` (sec
 ## Stats par lutin : maquette (21/12/2026, demande de Fabien, rien de codé dans le plugin)
 Maquette HTML avec données d'exemple : `maquettes/stats-lutins.html` (filtres serveur/tier/joueurs/vagues, 4 chiffres clés, barres « Qui fait mal ? » (DPS, dégâts par vague, part du total), « Qui encaisse ? » (dégâts reçus en % des PV, survie), barres « évité par armure et bouclier », courbes par tier pour 1 à 4 lutins suivis, carte tier × vague, bouton tableau). Par lutin, le plugin ne mesure encore que le nombre de morts ; les dégâts ne sont comptés que par vague entière. À faire après validation de la maquette : compter par lutin coups, dégâts bruts/finaux, coups parés au bouclier, dégâts reçus et temps de vie, écrire une ligne par lutin et par vague dans un second fichier (`combats/lutins.csv`) et construire la page à partir de ces données.
 
-## 21/12/2026 (soir) — Stats par lutin (version 1.6.3, non publiée)
+## 21/12/2026 (soir) — Stats par lutin (version 1.6.3, publiée)
 - Nouveau : le plugin mesure chaque type de lutin à chaque vague (coups, dégâts avant/après armure, coups bloqués au bouclier, temps de vie, dégâts reçus, PV) et écrit une ligne par type dans `plugins/Lutins/combats/lutins.csv` (classe `RoleStats`, test `tests/RoleStatsTest.java`).
 - Chaque combat (`combats.csv`) et chaque ligne de `lutins.csv` garde le profil de lutins et une **empreinte** des réglages utilisés (colonne `empreinte`, 8 caractères) pour comparer des combats joués avec les mêmes réglages. Le nom du profil est maintenant envoyé avec « Diffuser » ; il est vide si les valeurs ont été modifiées à la main.
 - Nouvelle page `/banc/stats` (« Stats par lutin », classe `Stats`) construite d'après la maquette approuvée ; filtres serveur/tier/joueurs/vagues/profil. Route `/banc/lutins.csv`.
 - Style de toutes les pages (Combat en direct, Rapport, Prévision, Administration) harmonisé sur celui des stats.
 - Serveur de test : ancien historique archivé dans `essai-paper/plugins/Lutins/combats-archives/` ; il repart de zéro avec la 1.6.3.
-- Les anciennes vagues ne peuvent pas être mesurées après coup. Serveur des copains : pas encore mis à jour (demander avant de publier/installer).
+- Les anciennes vagues ne peuvent pas être mesurées après coup. Serveur des copains mis à jour aussi (release v1.6.3).
 
 - 21/12/2026 : v1.6.3 publiée et installée sur le serveur des copains (historique des combats archivé dans combats-archives).
+
+### Décisions du 21/12/2026 (soir)
+- Historique des combats remis à zéro sur le serveur de test et sur celui des copains (anciens fichiers rangés dans `plugins/Lutins/combats-archives/`, rien supprimé). On ne garde que les simulations du banc pour le moment.
+- Chaque enregistrement garde le profil de lutins et l'empreinte des réglages, pour comparer des combats joués avec les mêmes réglages.
+- Une seule page de prévision, celle du serveur de test (8128) : sur le serveur des copains, `lien-prevision: "http://127.0.0.1:8128/banc/prevision"` dans `plugins/AdminBlackhole/config.yml` (réglage local, pas dans le dépôt). Elle ne marche que si le serveur de test tourne.
+- Toutes les pages (banc, rapport, prévision, administration) suivent le style de la page Stats par lutin.
+- Les anciennes vagues ne sont pas mesurables après coup : les stats par lutin se remplissent au fil des parties.
+- Publications faites sur demande : lutins v1.6.3 (public), AdminBlackhole v0.3.2 (privé).
