@@ -30,7 +30,17 @@ final class Progression {
     double multiplier(){return 1+.25*(tier()-1);}
     /** Elf types of the waves: id, first tier, weight. New types join as tiers go up. */
     static final String[] TYPES={"coureur","traqueur","colosse","glace","artificier","voleur","demolisseur","bonhomme"};
-    static final int[] FROM={1,1,2,2,3,3,4,4}, WEIGHT={30,40,15,12,10,8,8,8};
+    static final int[] DEFAULT_FROM={1,1,2,2,3,3,4,4}, DEFAULT_WEIGHT={30,40,15,12,10,8,8,8};
+    /** Current values: those of the game, unless config.yml changes them (see configure). */
+    static int[] FROM=DEFAULT_FROM.clone(), WEIGHT=DEFAULT_WEIGHT.clone();
+    /** Replaces the first tier and weight of each type. A null array keeps the game value. Refuses bad lengths and values. */
+    static void configure(int[] from,int[] weight){
+        int[] f=from==null?DEFAULT_FROM.clone():from.clone(),w=weight==null?DEFAULT_WEIGHT.clone():weight.clone();
+        if(f.length!=TYPES.length||w.length!=TYPES.length)throw new IllegalArgumentException("une valeur par type attendue");
+        for(int i=0;i<f.length;i++)if(f[i]<1||f[i]>TIERS||w[i]<1)throw new IllegalArgumentException("tier 1 à "+TIERS+", fréquence 1 ou plus");
+        if(java.util.Arrays.stream(f).noneMatch(x->x==1))throw new IllegalArgumentException("au moins un type dès le tier 1");
+        FROM=f;WEIGHT=w;
+    }
 
     /** Elf type for a random value in [0,1), among the types unlocked in this tier. */
     /** First tier of a wave type, or a tier after the last one for an unknown id. */

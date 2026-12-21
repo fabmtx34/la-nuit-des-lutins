@@ -36,7 +36,7 @@ final class Rapport {
         out.put("profiles",profiles);
         var roles=new LinkedHashMap<String,Object>();
         for(var r:Lutins.Role.values())
-            roles.put(r.id,Map.of("hp",plugin.baseHp(r),"dmg",plugin.baseDamage(r),"attack",r.attack,"magic",r==Lutins.Role.GLACE,"boss",r.boss()));
+            roles.put(r.id,Map.of("hp",plugin.baseHp(r),"dmg",plugin.baseDamage(r),"attack",plugin.attackTicks(r),"magic",r==Lutins.Role.GLACE,"boss",r.boss()));
         out.put("roles",roles);
         // Expected composition of each tier: share of each role over the random roll.
         var mix=new ArrayList<Map<String,Double>>();
