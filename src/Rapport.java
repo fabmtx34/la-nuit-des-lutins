@@ -240,6 +240,7 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 <section>
  <h2>Réglages globaux</h2>
  <p style="margin:0 0 6px"><label>Hausse des PV par tier <input type="number" id="g" step="0.05" min="0" value="0.25"></label> <span class="muted">(0,25 = +25 % à chaque tier)</span></p>
+ <p style="margin:0 0 6px"><label>Répit entre vagues <input type="number" id="ri" step="5" min="15" max="900" value="120"> s</label> <label style="margin-left:12px">Durée max d’une vague <input type="number" id="dm" step="5" min="30" max="300" value="90"> s</label> <span class="muted">(sans effet sur les courbes, envoyés au serveur)</span></p>
  <h3>Par tier</h3>
  <p style="margin:0 0 4px"><button id="dev-tout">Tout développer</button> <button id="dev-rien">Tout replier</button></p>
  <table class="mini" id="tiers"></table>
@@ -501,7 +502,7 @@ function exportText(cfg){
 async function serverConfig(){try{const r=await fetch('/banc/reglages.json');return r.ok?await r.json():null;}catch(err){return null;}}
 function applyServer(S){
  const set=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null)e.value=+(+v).toFixed(4);};
- set('g',S['pv-par-tier']);
+ set('g',S['pv-par-tier']);set('ri',S['intervalle']);set('dm',S['duree-max']);
  (S['degats-par-tier']||[]).forEach((v,i)=>set('d'+i,v));(S['vagues-depart']||[]).forEach((v,i)=>set('s'+i,v));(S['vagues-montee']||[]).forEach((v,i)=>set('m'+i,v));
  (S['part-horde']||[]).forEach((v,i)=>set('p'+i,v));(S['plafond']||[]).forEach((v,i)=>set('c'+i,v));
  const map={pv:'hp',degats:'dmg',cadence:'attack',apparition:'from',frequence:'freq',place:'place'};
@@ -525,13 +526,14 @@ let ADMIN=null,CIBLE='ici',JETON='',PROFIL_CHARGE='';
 const msgB=t=>{$('msgbarre').textContent=t;};
 async function post(o){o.jeton=JETON;try{const r=await fetch('/action',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(o)});return await r.json();}catch(e){return {ok:false,erreur:'Réponse illisible du serveur.'};}}
 function profilMap(){const cfg=readConfig(),f=v=>String(+(+v).toFixed(2)),m={};
- m['reglages.pv-par-tier']=f(cfg.g);m['reglages.degats-par-tier']=cfg.dmg.map(f).join(',');m['reglages.vagues-depart']=cfg.start.map(f).join(',');
+ m['reglages.pv-par-tier']=f(cfg.g);m['intervalle']=String(Math.round(+$('ri').value||120));m['duree-max']=String(Math.round(+$('dm').value||90));m['reglages.degats-par-tier']=cfg.dmg.map(f).join(',');m['reglages.vagues-depart']=cfg.start.map(f).join(',');
  m['reglages.vagues-montee']=cfg.step.map(v=>String(+(+v).toFixed(3))).join(',');m['reglages.part-horde']=cfg.share.map(f).join(',');m['reglages.plafond']=cfg.cap.map(v=>String(Math.round(v))).join(',');
  for(const id in cfg.roles){const r=cfg.roles[id];m['lutins.'+id+'.pv']=f(r.hp);m['lutins.'+id+'.degats']=f(r.dmg);m['lutins.'+id+'.cadence']=f(r.attack/20);
   if(!r.boss){m['lutins.'+id+'.apparition']=String(Math.round(r.from));m['lutins.'+id+'.frequence']=String(Math.round(r.freq));m['lutins.'+id+'.place']=f(r.place);}}
  return m;}
 function mapToS(m){const S={types:{}},L=k=>m[k]===undefined?undefined:m[k].split(',').map(Number);
  if(m['reglages.pv-par-tier']!==undefined)S['pv-par-tier']=+m['reglages.pv-par-tier'];
+ if(m['intervalle']!==undefined)S['intervalle']=+m['intervalle'];if(m['duree-max']!==undefined)S['duree-max']=+m['duree-max'];
  for(const k of ['degats-par-tier','vagues-depart','vagues-montee','part-horde','plafond']){const v=L('reglages.'+k);if(v)S[k]=v;}
  for(const k in m){const g=k.split('.');if(g.length===3&&g[0]==='lutins')(S.types[g[1]]=S.types[g[1]]||{})[g[2]]=+m[k];}
  return S;}

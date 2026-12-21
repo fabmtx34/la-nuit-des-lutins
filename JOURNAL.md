@@ -613,3 +613,7 @@ Maquette HTML avec données d'exemple : `maquettes/stats-lutins.html` (filtres s
 - Toutes les pages (banc, rapport, prévision, administration) suivent le style de la page Stats par lutin.
 - Les anciennes vagues ne sont pas mesurables après coup : les stats par lutin se remplissent au fil des parties.
 - Publications faites sur demande : lutins v1.6.3 (public), AdminBlackhole v0.3.2 (privé).
+
+## 21/12/2026 (soir) — Lutins 1.6.4 (non publiée)
+- Page de prévision : deux cases ajoutées, « Répit entre vagues » (`intervalle`) et « Durée max d'une vague » (`duree-max`). Elles sont lues sur le serveur, enregistrées dans les profils et envoyées par « Diffuser » (plus d'écart 15/30 entre les serveurs). Sans effet sur les courbes. Installée sur le serveur de test seulement.
+- Vérifié : ancien profil « Prévision 21/12/2026 » déjà supprimé ; Dinnerbone absent de la liste des autorisés du test (il n'apparaît que dans l'historique) ; pseudos autorisés des copains (SkullandRibz, KIRIKOU2123, ___kiwiii___, Fabien034) tous valides chez Mojang.
