@@ -72,7 +72,7 @@ final class Banc implements Listener {
     }
     private final class Fight {
         final Scenario scenario;
-        final double factor;
+        final double hpFactor,damageFactor,share,size;
         final int cap,planned;
         final Deque<Lutins.Role> pending=new ArrayDeque<>();
         final Map<UUID,Bot> bots=new LinkedHashMap<>();
@@ -84,8 +84,11 @@ final class Banc implements Listener {
         UUID boss;
         Fight(Scenario s,int planned){
             scenario=s;this.planned=planned;
-            factor=1+.25*(s.tier()-1);
-            cap=Horde.cap(s.team());
+            share=shares.length>=s.team()?shares[s.team()-1]:Horde.share(s.team());
+            size=sizes.length>=s.tier()?sizes[s.tier()-1]:1;
+            hpFactor=hpGrowth[s.tier()-1];
+            damageFactor=damageGrowth[s.tier()-1];
+            cap=caps.length>=s.team()?caps[s.team()-1]:Horde.cap(s.team());
             random=new SplittableRandom(0x1a5e2026L*31+s.team()*1009L+s.tier()*101L+s.wave()*11L+s.rep());
         }
         int second(){return (int)(ticks/20);}
@@ -104,6 +107,15 @@ final class Banc implements Listener {
     private double bossResistance=-1;
     /** Parry under test: a Colosse or a Demolisseur parries 15 % of the bot hits, the boss 25 %. */
     private boolean parry;
+    /** Health and damage multipliers of the elves for tiers 1 to 5. The game uses 1 + 0.25 (tier - 1) for both. */
+    static final double[] GAME_GROWTH={1,1.25,1.5,1.75,2};
+    private double[] hpGrowth=GAME_GROWTH.clone(),damageGrowth=GAME_GROWTH.clone();
+    /** Share of the reference wave size for 1, 2, 3, 4... players (empty: the game shares, Horde.share). */
+    private double[] shares=new double[0];
+    /** Multiplier of the reference wave size for tiers 1 to 5 (empty: 1 for every tier). */
+    private double[] sizes=new double[0];
+    /** Elves alive at once for 1, 2, 3, 4... players (empty: the game caps, Horde.cap). */
+    private int[] caps=new int[0];
     private World world;
     private Location center;
     private final List<Scenario> queue=new ArrayList<>();
@@ -136,6 +148,7 @@ final class Banc implements Listener {
                         case "/banc.json","/banc/etat.json" -> {body=snapshot.getBytes(StandardCharsets.UTF_8);type="application/json; charset=utf-8";}
                         case "/banc.csv","/banc/resultats.csv" -> {body=csvBytes;type="text/csv; charset=utf-8";}
                         case "/banc/rapport","/banc/rapport/" -> {body=Rapport.page();type="text/html; charset=utf-8";}
+                        case "/banc/prevision","/banc/prevision/" -> {body=Rapport.forecast();type="text/html; charset=utf-8";}
                         case "/banc/rapport.json" -> {body=Rapport.json(plugin,new File(plugin.getDataFolder(),"banc"));type="application/json; charset=utf-8";}
                         default -> {x.sendResponseHeaders(404,-1);return;}
                     }
@@ -191,6 +204,24 @@ final class Banc implements Listener {
             }
         }
     }
+    /** Five multipliers "1,1.25,1.5,2,2.5" for tiers 1 to 5, or one growth per tier "+40%" (1 + 0.40 (tier - 1)). */
+    static double[] growth(String text){
+        double[] out=new double[Progression.TIERS];
+        if(text.startsWith("+")){
+            double g=Double.parseDouble(text.substring(1).replace("%",""))/100;
+            for(int t=0;t<out.length;t++)out[t]=1+g*t;
+            return out;
+        }
+        String[] parts=text.split(",");
+        if(parts.length!=out.length)throw new NumberFormatException();
+        for(int t=0;t<out.length;t++)out[t]=Math.clamp(Double.parseDouble(parts[t]),.1,10);
+        return out;
+    }
+    private static String growthLabel(double[] g){
+        var parts=new ArrayList<String>();
+        for(double v:g)parts.add(String.format(Locale.ROOT,"%.2f",v));
+        return String.join("/",parts);
+    }
     private static List<Integer> range(String text,int min,int max){
         var values=new ArrayList<Integer>();
         for(String part:text.split(",")){
@@ -209,6 +240,8 @@ final class Banc implements Listener {
         String wantHorde="jeu";
         double wantResistance=-1;
         boolean wantParry=false;
+        double[] wantHp=GAME_GROWTH.clone(),wantDamage=GAME_GROWTH.clone(),wantShares=new double[0],wantSizes=new double[0];
+        int[] wantCaps=new int[0];
         try{
             for(String a:args){
                 String v=a.toLowerCase(Locale.ROOT);
@@ -219,18 +252,24 @@ final class Banc implements Listener {
                 else if(v.startsWith("v="))waves=range(v.substring(2),1,Progression.WAVES);
                 else if(v.startsWith("r="))reps=Math.clamp(Integer.parseInt(v.substring(2)),1,50);
                 else if(v.equals("parade"))wantParry=true;
+                else if(v.startsWith("pv="))wantHp=growth(v.substring(3));
+                else if(v.startsWith("plafond="))wantCaps=Arrays.stream(v.substring(8).split(",")).mapToInt(x->Math.clamp(Integer.parseInt(x.trim()),1,40)).toArray();
+                else if(v.startsWith("taille="))wantSizes=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),.1,4)).toArray();
+                else if(v.startsWith("part="))wantShares=Arrays.stream(v.substring(5).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x),.05,3)).toArray();
+                else if(v.startsWith("degats="))wantDamage=growth(v.substring(7));
                 else if(v.startsWith("recul="))wantResistance=Math.clamp(Double.parseDouble(v.substring(6)),0,1);
                 else if(v.startsWith("horde=") && (v.equals("horde=jeu") || Horde.WEIGHTS.containsKey(v.substring(6))))wantHorde=v.substring(6);
                 else throw new NumberFormatException();
             }
         }catch(RuntimeException e){
-            sender.sendMessage("Exemple : /lutins banc lancer standard j=1,2,4 t=1-5 v=1-6 r=2 [horde=paquets|paquets-gros|paquets-masse] [recul=0.6] [parade]");return;
+            sender.sendMessage("Exemple : /lutins banc lancer standard j=1,2,4 t=1-5 v=1-6 r=2 [horde=paquets|paquets-gros|paquets-masse] [recul=0.6] [parade] [pv=+25%] [degats=1,1.25,1.5,2,2.5] [part=.28,.5,.65,.8] [taille=1.5,1.3,1,1,1] [plafond=2,3,5,6]");return;
         }
         chosen[0]=profile;
         packs=!wantHorde.equals("jeu");
         weights=wantHorde;
         bossResistance=wantResistance;
         parry=wantParry;
+        hpGrowth=wantHp;damageGrowth=wantDamage;shares=wantShares;sizes=wantSizes;caps=wantCaps;
         ensureWorld();
         if(savedPause==null){savedPause=Bukkit.getPauseWhenEmptyTime();Bukkit.setPauseWhenEmptyTime(0);}
         results.clear();
@@ -241,7 +280,7 @@ final class Banc implements Listener {
         var dir=new File(plugin.getDataFolder(),"banc");
         dir.mkdirs();
         csv=new File(dir,"banc-"+new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date())+".csv");
-        writeCsv("profil;horde;recul_boss;parade;joueurs;tier;vague;essai;resultat;duree_s;prevus;apparus;tues;invoques;groupes;max_simultanes;"
+        writeCsv("profil;horde;recul_boss;parade;mult_pv;mult_degats;part_horde;taille_vague;plafond;joueurs;tier;vague;essai;resultat;duree_s;prevus;apparus;tues;invoques;groupes;max_simultanes;"
             +"degats_recus;degats_infliges;morts_bots;coups_bloques;boss_pv_depart;boss_pv_fin;boss_coups;boss_bloques;boss_degats;parades");
         status="Campagne "+profile.label()+(packs?" (horde "+weights+")":"")+" en cours";
         pause=20;
@@ -340,7 +379,8 @@ final class Banc implements Listener {
         clearArena();
         var profile=chosen[0];
         int reference=size(s.tier(),s.wave());
-        int count=Horde.total(reference,s.team());
+        double share=shares.length>=s.team()?shares[s.team()-1]:Horde.share(s.team());
+        int count=Horde.total(reference,share*(sizes.length>=s.tier()?sizes[s.tier()-1]:1));
         boolean bossWave=s.wave()==Progression.WAVES;
         fight=new Fight(s,count+(bossWave?1:0));
         for(int i=0;i<count;i++)fight.pending.add(Lutins.Role.of(Progression.pick(s.tier(),fight.random.nextDouble())));
@@ -401,9 +441,9 @@ final class Banc implements Listener {
         return load;
     }
     private Mob spawnElf(Lutins.Role role,Location at){
-        double factor=fight.factor;
+        double hp=fight.hpFactor,damage=fight.damageFactor;
         Mob mob=world.spawn(at,role.type,CreatureSpawnEvent.SpawnReason.CUSTOM,false,m->{
-            plugin.dress(m,role,factor);
+            plugin.dress(m,role,hp,damage);
             m.setRemoveWhenFarAway(false);
             m.getPersistentDataContainer().set(elfKey,PersistentDataType.BYTE,(byte)1);
             if(role==Lutins.Role.ASSASSIN)plugin.hideAssassin(m);
@@ -567,13 +607,14 @@ final class Banc implements Listener {
             f.damageTaken,f.damageDealt,f.deaths,f.blocked,f.bossStart,bossEnd,f.bossSwings,f.bossBlocked,f.bossDamage,f.parried);
         results.add(r);
         var s=r.scenario();
-        writeCsv(String.join(";",chosen[0].id(),weights,num(f.bossResistance),parry?"oui":"non",""+s.team(),""+s.tier(),""+s.wave(),""+s.rep(),outcome,num(r.seconds()),
+        writeCsv(String.join(";",chosen[0].id(),weights,num(f.bossResistance),parry?"oui":"non",num2(f.hpFactor),num2(f.damageFactor),num2(f.share),num2(f.size),""+f.cap,""+s.team(),""+s.tier(),""+s.wave(),""+s.rep(),outcome,num(r.seconds()),
             ""+r.planned(),""+r.spawned(),""+r.killed(),""+r.summoned(),""+r.groups(),""+r.maxAlive(),num(r.damageTaken()),
             num(r.damageDealt()),""+r.deaths(),""+r.blocked(),num(r.bossStart()),num(r.bossEnd()),""+r.bossSwings(),""+r.bossBlocked(),
             num(r.bossDamage()),""+r.parried()));
         plugin.getLogger().info("Banc "+s.label()+" : "+outcome+" en "+num(r.seconds())+" s, "+r.killed()+"/"+r.spawned()
             +" lutins tués, "+num(r.damageTaken())+" dégâts reçus, "+r.deaths()+" bot(s) mort(s)");
     }
+    private static String num2(double v){return String.format(Locale.ROOT,"%.2f",v);}
     private static String num(double v){return String.format(Locale.ROOT,"%.1f",v);}
     private void writeCsv(String line){
         if(csv==null)return;
@@ -711,7 +752,7 @@ final class Banc implements Listener {
     private void publish(){
         var data=new LinkedHashMap<String,Object>();
         data.put("status",status);
-        data.put("profile",chosen[0].label()+(packs?" • horde "+weights:"")+(parry?" • parade des tanks et du boss":"")+(bossResistance>=0?" • boss résistant au recul "+Math.round(bossResistance*100)+" %":""));
+        data.put("profile",chosen[0].label()+(packs?" • horde "+weights:"")+(Arrays.equals(hpGrowth,GAME_GROWTH)?"":" • PV "+growthLabel(hpGrowth))+(Arrays.equals(damageGrowth,GAME_GROWTH)?"":" • dégâts "+growthLabel(damageGrowth))+(shares.length==0?"":" • part de horde "+growthLabel(shares))+(sizes.length==0?"":" • taille des vagues "+growthLabel(sizes))+(caps.length==0?"":" • plafond "+Arrays.toString(caps))+(parry?" • parade des tanks et du boss":"")+(bossResistance>=0?" • boss résistant au recul "+Math.round(bossResistance*100)+" %":""));
         data.put("speed",Bukkit.getServerTickManager().getTickRate()/20);
         data.put("done",results.size());
         data.put("total",total);
@@ -793,7 +834,7 @@ th:first-child,td:first-child{text-align:left}th{color:#9fb3c8;font-weight:600}
 .v{color:#62ee8a}.d{color:#ff6564}.t{color:#ffc14b}.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
 .chip{display:inline-block;background:#2c3544;border-radius:10px;padding:1px 9px;margin:2px 4px 2px 0}
 </style></head><body>
-<header><h1>Banc d'essai</h1><nav><a class="on" href="/banc">Combat en direct</a><a href="/banc/rapport">Rapport</a></nav><span id="status"></span><span class="muted" id="meta"></span></header>
+<header><h1>Banc d'essai</h1><nav><a class="on" href="/banc">Combat en direct</a><a href="/banc/rapport">Rapport</a><a href="/banc/prevision">Prévision et réglages</a></nav><span id="status"></span><span class="muted" id="meta"></span></header>
 <main>
 <section><h2>Combat en cours</h2><div id="fight" class="muted">Aucun combat.</div></section>
 <section><h2>Progression de la campagne</h2><div id="progress"></div></section>
