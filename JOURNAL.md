@@ -283,3 +283,43 @@ Les Coureurs doivent être nombreux et peu dangereux individuellement : le dange
 - Proposer des valeurs de base et une table de progression par tier, les justifier par les résultats et relancer plusieurs fois les scénarios avec une graine contrôlée. Ne modifier le plugin qu'après validation de l'équilibrage proposé.
 
 État de reprise : la simulation n'a pas encore été exécutée à la demande de l'utilisateur, qui privilégie la sauvegarde de ces décisions avant l'épuisement éventuel de son crédit. La version publique et celle du serveur restent la 1.5.2.
+
+## 21 décembre — simulation d'équilibrage (en cours)
+
+Construction d'un modèle déterministe en JavaScript, simulant des combats à pas de temps de 0,1 s. Il est séparé du serveur et n'applique aucune modification aux caractéristiques réelles. Deux jeux de paramètres distincts : configuration de référence 1.5.2 avec les PV actuellement réglés sur le serveur de test, puis proposition d'équilibrage respectant les rôles validés. Les PV et dégâts sont multipliés de 1 à 2 par tier ; les vitesses de mouvement et cadences restent constantes par tier, pour isoler l'effet de la progression. Les résultats distingueront les créatures verrouillées lors des duels théoriques et les compositions réellement autorisées en vague.
+
+### Simulation — première passe numérique
+
+L'exécution des duels et des 30 vagues (solo, duo et quatre joueurs) avec 160 répétitions par scénario confirme que l'équilibrage par créature ne suffit pas lorsqu'un gros effectif attaque simultanément. Les résultats provisoires de la variante avec effectifs adaptés montrent une amélioration, mais le boss final est encore difficile. La simulation suivante explore également le plafonnement des attaques simultanées, en gardant un nombre total croissant de créatures par vague. Ces variantes ne sont pas appliquées au serveur.
+### Simulation — résultats finaux et état de reprise
+
+Simulation terminée : 192 répétitions par scénario, graine fixe `0x1a5e2026`, 107 520 combats ou essais sur cible au total. Les dix créatures sont étudiées isolément aux cinq tiers (y compris les tiers théoriques où elles sont verrouillées). Les 30 vagues réelles sont comparées pour 1, 2 et 4 joueurs, avec quatre variantes et plusieurs profils de joueur. Une deuxième exécution a reproduit la même empreinte SHA-256 du résultat JSON : `F5ED8E249925E3A74C3B811899EF7A964ECB38EECCC8EB84768C69715EC4D6C2`.
+
+Le [rapport complet](simulations/RAPPORT.md) contient les valeurs actuelles et proposées, les PV et dégâts par tier, les résultats individuels, les effectifs et les coefficients de boss. Les [duels](simulations/duels.csv) et [hordes](simulations/hordes.csv) détaillent chaque scénario. Les agrégations et profils sont conservés dans `simulations/all.json`. Reproduction : `node simulations/equilibrage.mjs all`, puis `node simulations/rapport.mjs`.
+
+| Créature | PV T1 proposés | Dégâts T1 proposés | Vitesse | Intervalle d'attaque |
+| --- | ---: | ---: | ---: | ---: |
+| Coureur | 12 | 2 | 0,350 | 0,8 s |
+| Traqueur | 24 | 4,5 | 0,270 | 1 s |
+| Colosse | 48 | 8 | 0,210 | 1,6 s |
+| Assassin | 12 | 8 | 0,370 | 1,35 s |
+| Lutin de glace | 18 | 2 | 0,250 | 3 s |
+| Artificier | 18 | 11 | 0,240 | 3,5 s |
+| Bonhomme de neige | 30 | 4 | 0,220 | 1 s |
+| Démolisseur | 42 | 7 | 0,220 | 1,4 s |
+| Chef des lutins | 135 | 11 | 0,250 | 1,5 s |
+| Père Noël corrompu | 300 | 12 | 0,250 | 1 s |
+
+Multiplicateurs PV et dégâts T1 à T5 : 1 / 1,25 / 1,5 / 1,75 / 2. Pour Glace et Artificier, les dégâts indiquent un budget modélisé de potion et d'explosion qui demanderait une adaptation spécifique du code. Les vitesses et intervalles sont constants sur les cinq tiers.
+
+La variante recommandée introduit des groupes successifs dans une même vague : effectif total à 28/50/80 % de la référence pour 1/2/4 joueurs, plafond simultané de 2/3/6 créatures, renfort au plus tôt après 3 secondes lorsque la moitié du groupe est éliminée. Les invocations du Père Noël respectent le plafond. Les coefficients spécifiques des boss par tier et effectif sont détaillés dans le rapport.
+
+| Tier | Victoires vagues ordinaires solo / duo / 4 (référence) | Groupes successifs solo / duo / 4 | Boss solo / duo / 4 |
+| --- | --- | --- | --- |
+| T1 | 41,9 / 95,9 / 100 % | 100 / 100 / 100 % | 37,5 / 81,3 / 95,3 % |
+| T2 | 3,8 / 45,9 / 99,1 % | 86,3 / 96,2 / 99,1 % | 43,8 / 68,8 / 89,1 % |
+| T3 | 0 / 9,7 / 74,7 % | 65 / 82,8 / 94,7 % | 37,5 / 54,7 / 56,3 % |
+| T4 | 0 / 6,6 / 68,1 % | 70,3 / 91,3 / 97,2 % | 40,6 / 51,6 / 71,9 % |
+| T5 | 0 / 2,2 / 55,3 % | 57,8 / 91 / 95 % | 42,2 / 67,2 / 70,3 % |
+
+Ces taux sont des estimations pour le profil standard du modèle. La navigation Minecraft réelle, les collisions, les obstacles, la tactique humaine, les ticks réseau et les particularités de Paper demanderont une validation en jeu. La progression n'est pas strictement monotone, notamment après le déverrouillage de nouveaux types de créatures et les ajustements des boss. La version 1.5.2 du plugin et le serveur de test demeurent au même état. Prochaine étape après validation par l'utilisateur : implémenter les valeurs et règles retenues, puis comparer aux tests réels en jeu.
