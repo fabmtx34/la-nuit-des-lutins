@@ -27,27 +27,35 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 public final class Lutins extends JavaPlugin implements Listener {
     enum Role {
-        COUREUR("Coureur","coureur","coureur",Zombie.class,Material.RED_WOOL,.79,14,.345,3),
-        TRAQUEUR("Traqueur","traqueur","traqueur",Zombie.class,Material.LIME_WOOL,.93,22,.265,4),
-        COLOSSE("Colosse","colosse","colosse",Zombie.class,Material.PURPLE_WOOL,1.11,44,.215,7),
+        // Balancing of simulations/RAPPORT.md (21 December 2026): base health and damage at tier 1,
+        // movement speed attribute and ticks between two attacks (20 ticks = 1 s). Health and damage
+        // grow by 25 % per tier; speed and attack interval stay the same at every tier.
+        COUREUR("Coureur","coureur","coureur",Zombie.class,Material.RED_WOOL,.79,12,.35,2,16),
+        TRAQUEUR("Traqueur","traqueur","traqueur",Zombie.class,Material.LIME_WOOL,.93,24,.27,4.5,20),
+        COLOSSE("Colosse","colosse","colosse",Zombie.class,Material.PURPLE_WOOL,1.11,48,.21,8,32),
         // Ranged elves are skeletons: their bow AI keeps its distance. The bow is replaced by gifts or potions.
-        GLACE("Lutin de glace","glace","glace",Skeleton.class,Material.LIGHT_BLUE_WOOL,.93,18,.25,2),
-        ARTIFICIER("Artificier","artificier","artificier",Skeleton.class,Material.YELLOW_WOOL,.85,16,.25,4),
-        ASSASSIN("Assassin","voleur","voleur",Zombie.class,Material.BLACK_WOOL,.8,12,.37,7),
-        DEMOLISSEUR("Démolisseur","demolisseur","demolisseur",Zombie.class,Material.ORANGE_WOOL,1.1,40,.22,6),
+        // Ice elf damage: an instant damage potion deals twice this value, ignoring armour.
+        GLACE("Lutin de glace","glace","glace",Skeleton.class,Material.LIGHT_BLUE_WOOL,.93,18,.25,2,60),
+        // Artificer damage: explosion of the gift, from 110 % at the centre to 55 % at 3 blocks.
+        ARTIFICIER("Artificier","artificier","artificier",Skeleton.class,Material.YELLOW_WOOL,.85,18,.24,11,70),
+        ASSASSIN("Assassin","voleur","voleur",Zombie.class,Material.BLACK_WOOL,.8,12,.37,8,27),
+        DEMOLISSEUR("Démolisseur","demolisseur","demolisseur",Zombie.class,Material.ORANGE_WOOL,1.1,42,.22,7,28),
         // Vanilla snow golem look: the game cannot dress it without a client mod.
-        BONHOMME("Bonhomme de neige","bonhomme",null,Snowman.class,Material.SNOW_BLOCK,1.3,30,.25,3),
+        BONHOMME("Bonhomme de neige","bonhomme",null,Snowman.class,Material.SNOW_BLOCK,1.3,30,.22,4,20),
         // Bosses: the Chef for tiers 1 to 4, the corrupted Santa for the final tier.
-        CHEF("Chef des lutins","chef","colosse",Zombie.class,Material.WITHER_SKELETON_SKULL,1.5,120,.23,8),
-        PERENOEL("Père Noël corrompu","perenoel","perenoel",Zombie.class,Material.CAKE,1.6,300,.24,12);
+        // Their health and damage are then scaled to the number of players (Horde.boss).
+        CHEF("Chef des lutins","chef","colosse",Zombie.class,Material.WITHER_SKELETON_SKULL,1.5,135,.25,11,30),
+        PERENOEL("Père Noël corrompu","perenoel","perenoel",Zombie.class,Material.CAKE,1.6,300,.25,12,20);
         static final List<Role> REGULAR=List.of(COUREUR,TRAQUEUR,COLOSSE,GLACE,ARTIFICIER,ASSASSIN,DEMOLISSEUR,BONHOMME);
         final String label,id,model;
         final Class<? extends Mob> type;
         final Material icon;
         final double scale,hp,speed,damage;
-        Role(String label,String id,String model,Class<? extends Mob> type,Material icon,double scale,double hp,double speed,double damage){
+        /** Ticks between two attacks or two throws. */
+        final int attack;
+        Role(String label,String id,String model,Class<? extends Mob> type,Material icon,double scale,double hp,double speed,double damage,int attack){
             this.label=label;this.id=id;this.model=model;this.type=type;this.icon=icon;
-            this.scale=scale;this.hp=hp;this.speed=speed;this.damage=damage;
+            this.scale=scale;this.hp=hp;this.speed=speed;this.damage=damage;this.attack=attack;
         }
         boolean boss(){return this==CHEF || this==PERENOEL;}
         static Role of(String id){
@@ -86,6 +94,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         waveKey=new NamespacedKey(this,"wave");
         damageKey=new NamespacedKey(this,"degats");
         giftKey=new NamespacedKey(this,"cadeau");
+        iceHarmKey=new NamespacedKey(this,"fiole_degats");
         assassinHiddenKey=new NamespacedKey(this,"assassin_hidden");
         testArmorKey=new NamespacedKey(this,"test_armor");
         clock=new WaveClock(getConfig().getInt("groupe",3),getConfig().getInt("intervalle",120),
@@ -242,13 +251,14 @@ public final class Lutins extends JavaPlugin implements Listener {
             lines.add(row(hudName(r),number(alive),number(dead)));colors.add(hudColor(r));
             living+=alive;killed+=dead;
         }
+        if(!pending.isEmpty()){lines.add(row("RENFORTS",number(pending.size()),""));colors.add(0xfff9e7);}
         lines.add(row("TOTAL",number(living),number(killed)));colors.add(0xfff9e7);
         boolean urgent=clock.enabled && !clock.active() && targets && clock.remaining()<=10;
         lines.add(clock.countdown(targets,false));colors.add(urgent?0xff6564:0xfff9e7);
         lines.add(String.format(Locale.ROOT,"%-17s%6s","T"+progression.tier()+" VAGUE "+progression.wave()+"/"+Progression.WAVES,
             progression.boss()?"BOSS":""));
         colors.add(progression.boss()?0xff6564:0xffc14b);
-        // One font per line, 10 pixels apart: noel:h166 is the top line, noel:h46 the 13th.
+        // One font per line, 10 pixels apart: noel:h166 is the top line, noel:h36 the 14th.
         int x=426/2-100;
         var result=Component.text();
         result.append(shift(x));
@@ -562,7 +572,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
 
     // ---- Special behaviours ------------------------------------------------------------------
-    private NamespacedKey damageKey,giftKey,assassinHiddenKey,testArmorKey;
+    private NamespacedKey damageKey,giftKey,iceHarmKey,assassinHiddenKey,testArmorKey;
     /** Loaded elves with a periodic behaviour: demolisher, snowman, corrupted Santa. */
     private final Map<UUID,Role> specials=new HashMap<>();
     private final Map<UUID,Long> lastThrow=new HashMap<>();
@@ -605,13 +615,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             }
             assassin.getPathfinder().stopPathfinding();
             if(now<nextAttack)return;
-            nextAttack=now+switch(role){
-                case ASSASSIN -> 27;
-                case COUREUR -> 14;
-                case COLOSSE -> 32;
-                case CHEF -> 30;
-                default -> 20;
-            };
+            nextAttack=now+role.attack;
             // DoHurtTarget does not swing the main hand itself; animate the selected hand explicitly.
             boolean right=mainHand;
             assassin.attack(target);
@@ -632,7 +636,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         world.spawnParticle(Particle.SWEEP_ATTACK,attacker.getLocation().add(0,1.3,0),1);
     }
     private void installWeaponGoal(Entity entity,Role role){
-        if(role!=Role.ASSASSIN && role!=Role.COUREUR && role!=Role.COLOSSE && role!=Role.CHEF)return;
+        // Every melee elf uses this goal, so its attack interval is the one of its role.
+        if(role==null || role==Role.GLACE || role==Role.ARTIFICIER || role==Role.BONHOMME)return;
         if(!(entity instanceof Zombie assassin))return;
         var goals=Bukkit.getMobGoals();
         var goal=new ArmedMeleeGoal(assassin,role);
@@ -682,11 +687,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 }
             }
             if(visible && distance<=15 && now>=nextShot){
-                nextShot=now+switch(role){
-                    case GLACE -> 60;
-                    case ARTIFICIER -> 70;
-                    default -> 20;
-                };
+                nextShot=now+role.attack;
                 throwRanged(mob,target,role);
             }
         }
@@ -759,7 +760,9 @@ public final class Lutins extends JavaPlugin implements Listener {
             double roll=ThreadLocalRandom.current().nextDouble();
             if(roll<.6)meta.addCustomEffect(new PotionEffect(PotionEffectType.SLOWNESS,120,strong),true);
             else if(roll<.8)meta.addCustomEffect(new PotionEffect(PotionEffectType.POISON,100,0),true);
-            else meta.addCustomEffect(new PotionEffect(PotionEffectType.INSTANT_DAMAGE,1,progression.tier()>=4?1:0),true);
+            // Instant damage is handled by the plugin on impact: twice the elf's damage, armour ignored.
+            else potion.getPersistentDataContainer().set(iceHarmKey,PersistentDataType.DOUBLE,
+                2*m.getPersistentDataContainer().getOrDefault(damageKey,PersistentDataType.DOUBLE,2.0));
             meta.setColor(Color.fromRGB(0x6fc3e8));
             item.setItemMeta(meta);
             potion.setItem(item);
@@ -779,16 +782,59 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     @EventHandler public void projectileHit(ProjectileHitEvent e){
         var p=e.getEntity();
-        if(!(p.getShooter() instanceof Mob shooter) || !(p instanceof Snowball))return;
+        if(!(p.getShooter() instanceof Mob shooter))return;
         var r=role(shooter);
         double damage=shooter.getPersistentDataContainer().getOrDefault(damageKey,PersistentDataType.DOUBLE,2.0);
+        if(p instanceof ThrownPotion potion && r==Role.GLACE){
+            var harm=potion.getPersistentDataContainer().get(iceHarmKey,PersistentDataType.DOUBLE);
+            if(harm!=null)iceHarm(shooter,potion,e.getHitEntity(),harm);
+            return;
+        }
+        if(!(p instanceof Snowball))return;
         if(r==Role.ARTIFICIER && p.getPersistentDataContainer().has(giftKey)){
-            var at=p.getLocation();
-            // Weak explosion without block damage, then only fragile blocks break.
-            world.createExplosion(at,1.6f+.2f*(progression.tier()-1),false,false,shooter);
-            breakFragile(at,1);
+            explodeGift(shooter,p,e.getHitEntity(),damage);
         }else if((r==Role.BONHOMME || r==Role.PERENOEL) && e.getHitEntity() instanceof Player target){
             target.damage(r==Role.PERENOEL?damage*.6:damage,shooter);
+        }
+    }
+    /** Players a projectile of this elf may hurt: fighters in survival or adventure, only the tester for a preview. */
+    private List<Player> victims(Mob shooter,Location at,double radius){
+        PreviewSession session=preview(shooter)?previewOwner(shooter):null;
+        return at.getNearbyPlayers(radius).stream()
+            .filter(v->v.getGameMode()==GameMode.SURVIVAL || v.getGameMode()==GameMode.ADVENTURE)
+            .filter(v->!preview(shooter) || session!=null && session.owner.equals(v.getUniqueId()))
+            .toList();
+    }
+    // Instant damage of an ice potion: like vanilla, full on a direct hit, less up to 4 blocks away.
+    private void iceHarm(Mob shooter,ThrownPotion potion,Entity hit,double amount){
+        var at=potion.getLocation();
+        var source=org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.INDIRECT_MAGIC)
+            .withCausingEntity(shooter).withDirectEntity(potion).build();
+        for(var v:victims(shooter,at,4)){
+            double intensity=v.equals(hit)?1:1-v.getBoundingBox().getCenter().distance(at.toVector())/4;
+            if(intensity>0)v.damage(amount*intensity,source);
+        }
+    }
+    // Exploding gift: blast effect without vanilla explosion damage, so the damage setting controls it.
+    // The player hit, or the nearest one, takes 110 % at the centre down to 55 % at 3 blocks; others take half.
+    private void explodeGift(Mob shooter,Projectile gift,Entity hit,double damage){
+        var at=gift.getLocation();
+        world.spawnParticle(Particle.EXPLOSION,at,1);
+        world.playSound(at,Sound.ENTITY_GENERIC_EXPLODE,1f,1.1f);
+        breakFragile(at,1);
+        var source=org.bukkit.damage.DamageSource.builder(org.bukkit.damage.DamageType.EXPLOSION)
+            .withCausingEntity(shooter).withDirectEntity(gift).withDamageLocation(at).build();
+        var nearby=new ArrayList<>(victims(shooter,at,3));
+        if(nearby.isEmpty())return;
+        nearby.sort(Comparator.comparingDouble(v->v.getBoundingBox().getCenter().distanceSquared(at.toVector())));
+        Player main=hit instanceof Player h && nearby.contains(h)?h:nearby.getFirst();
+        for(var v:nearby){
+            var center=v.getBoundingBox().getCenter();
+            double distance=center.distance(at.toVector());
+            double amount=damage*Math.clamp(1.1-.55*distance/3,.55,1.1)*(v.equals(main)?1:.5);
+            v.damage(amount,source);
+            var push=center.subtract(at.toVector()).setY(0);
+            if(push.lengthSquared()>.01)v.setVelocity(v.getVelocity().add(push.normalize().multiply(.35).setY(.25)));
         }
     }
     // One step per second for the elves with a behaviour of their own.
@@ -847,7 +893,10 @@ public final class Lutins extends JavaPlugin implements Listener {
     private void summon(Mob santa){
         var rng=ThreadLocalRandom.current();
         int called=0;
-        for(int i=0;i<10 && called<2;i++){
+        // Summons count in the simultaneous cap of the wave.
+        int room=members.contains(santa.getUniqueId())?Math.min(2,waveCap-members.size()):2;
+        if(room<=0)return;
+        for(int i=0;i<10 && called<room;i++){
             var pos=santa.getLocation().getBlock().getRelative(rng.nextInt(-3,4),0,rng.nextInt(-3,4));
             for(int dy=-1;dy<=1;dy++){
                 var feet=pos.getRelative(0,dy,0);
@@ -893,6 +942,9 @@ public final class Lutins extends JavaPlugin implements Listener {
     /** Type of each elf of the current wave, and the wave's kills by type, for the panel. */
     private final Map<UUID,Role> memberRole=new HashMap<>();
     private final EnumMap<Role,Integer> waveDead=new EnumMap<>(Role.class);
+    /** Elves of the wave still to come, the simultaneous cap and the players counted at the start. */
+    private final Deque<Role> pending=new ArrayDeque<>();
+    private int waveCap=Integer.MAX_VALUE,wavePlayers,combatSecond,lastGroup;
     // Current wave report, written to the console when the wave ends.
     private String waveName="";
     private int wave,waveSize,waveKilled;
@@ -923,7 +975,12 @@ public final class Lutins extends JavaPlugin implements Listener {
         });
         updateBossBar();
         boolean targets=canSpawn() && world.getPlayers().stream().anyMatch(this::eligible);
-        switch(clock.second(targets,!members.isEmpty())){
+        if(clock.enabled && clock.active()){
+            combatSecond++;
+            if(Horde.reinforce(members.size(),pending.size(),waveCap,combatSecond,lastGroup))reinforce();
+        }
+        // A wave goes on while elves are alive or still to come.
+        switch(clock.second(targets,!members.isEmpty() || !pending.isEmpty())){
             case START -> startWave(null);
             case END -> {
                 int lost=waveLost.values().stream().mapToInt(Integer::intValue).sum();
@@ -980,6 +1037,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         // Clear first so the removal events below are not counted as losses.
         var ids=List.copyOf(members);
         members.clear();
+        pending.clear();
         clearBoss();
         for(UUID id:ids){
             var e=Bukkit.getEntity(id);
@@ -1026,35 +1084,49 @@ public final class Lutins extends JavaPlugin implements Listener {
         Collections.shuffle(targets);
         // Share one budget between all players. Nearby players form a single group.
         clearBoss();
-        int size=progression.size();
+        // The horde depends on the players present at the start: a share of the reference size,
+        // with at most waveCap elves alive at once. The others come in successive groups.
+        wavePlayers=targets.size();
+        waveCap=Horde.cap(wavePlayers);
+        int size=Horde.total(progression.size(),wavePlayers);
         var groups=new ArrayList<Player>();
         for(var p:targets){
             if(groups.stream().noneMatch(g->g.getLocation().distanceSquared(p.getLocation())<64*64))groups.add(p);
             if(groups.size()>=size)break;
         }
         var centers=new HashMap<UUID,Location>();
-        memberRole.clear();waveDead.clear();
-        // The boss comes first, its escort gathers around it.
+        memberRole.clear();waveDead.clear();pending.clear();
+        combatSecond=0;lastGroup=0;
+        for(int i=0;i<size;i++)pending.add(Role.of(progression.pick(ThreadLocalRandom.current().nextDouble())));
+        // The boss comes first, in the first group, its escort gathers around it.
         if(progression.boss()){
             Player p=groups.getFirst();
             Location pos=spawnNear(p,Role.of(progression.bossType()),null,true);
             if(pos!=null)centers.put(p.getUniqueId(),pos);
+            if(boss!=null && Bukkit.getEntity(boss) instanceof Mob leader){
+                var factor=Horde.boss(progression.tier(),wavePlayers);
+                scaleBoss(leader,factor[0],factor[1]);
+            }
         }
-        for(int i=0;i<size;i++){
+        for(int i=0;!pending.isEmpty() && members.size()<waveCap;i++){
             Player p=groups.get(i%groups.size());
-            Role r=Role.of(progression.pick(ThreadLocalRandom.current().nextDouble()));
+            Role r=pending.poll();
             Location pos=spawnNear(p,r,centers.get(p.getUniqueId()),true);
-            if(pos!=null)centers.putIfAbsent(p.getUniqueId(),pos);
+            // No free spot: this elf waits for a later group.
+            if(pos==null){pending.addLast(r);if(i>=4*size)break;continue;}
+            centers.putIfAbsent(p.getUniqueId(),pos);
         }
         if(members.isEmpty()){
+            pending.clear();
             if(admin!=null)admin.sendMessage("Aucun emplacement libre. Essaie en surface sur un terrain dégagé.");
             return;
         }
         clock.begin();
         wave++;waveName=Progression.label(progression.index());
-        waveSize=members.size();waveKilled=0;waveLost.clear();waveStart=System.currentTimeMillis();
+        waveSize=members.size()+pending.size();waveKilled=0;waveLost.clear();waveStart=System.currentTimeMillis();
         getLogger().info("Vague "+waveName+" (n° "+wave+" depuis le démarrage) : "+waveSize+" lutin(s) pour "
-            +targets.size()+" joueur(s), PV et dégâts ×"+decimal(progression.multiplier())+(boss!=null?", avec boss":""));
+            +targets.size()+" joueur(s), "+members.size()+" au premier groupe, "+waveCap+" en même temps au plus, PV et dégâts ×"
+            +decimal(progression.multiplier())+(boss!=null?", avec boss":""));
         for(var p:targets)p.playSound(p.getLocation(),Sound.BLOCK_BELL_USE,.6f,1.5f);
         if(boss!=null){
             bossBar=Bukkit.createBossBar(Role.of(progression.bossType()).label+" • Tier "+progression.tier(),
@@ -1064,10 +1136,45 @@ public final class Lutins extends JavaPlugin implements Listener {
                 p.playSound(p.getLocation(),Sound.ENTITY_RAVAGER_ROAR,.8f,.8f);
             }
         }
-        announce("Début de vague "+progression.label()+" • "+members.size()+" lutin(s) en approche !"
+        announce("Début de vague "+progression.label()+" • "+waveSize+" lutin(s)"
+            +(pending.isEmpty()?"":", en groupes de "+waveCap+" au plus")+" !"
             +(boss!=null?(progression.tier()==Progression.TIERS?" Le Père Noël corrompu arrive !":" Le Chef des lutins mène l'attaque !"):""));
     }
 
+    /** Next group of the wave, around a random fighter, up to the simultaneous cap. */
+    private void reinforce(){
+        var targets=new ArrayList<>(world.getPlayers().stream().filter(this::eligible).toList());
+        if(targets.isEmpty())return;
+        Collections.shuffle(targets);
+        Location center=null;
+        int called=0;
+        for(int tries=0;!pending.isEmpty() && members.size()<waveCap && tries<waveCap*2;tries++){
+            Role r=pending.poll();
+            Location pos=spawnNear(targets.getFirst(),r,center,true);
+            if(pos==null){pending.addFirst(r);continue;}
+            if(center==null)center=pos;
+            called++;
+        }
+        if(called==0)return;
+        lastGroup=combatSecond;
+        getLogger().info("Vague "+waveName+" : renfort de "+called+" lutin(s), "+pending.size()+" encore à venir");
+        for(var p:targets)p.playSound(p.getLocation(),Sound.BLOCK_BELL_USE,.4f,1.2f);
+    }
+    /** Boss health and damage for the number of players, after the tier multiplier. */
+    private void scaleBoss(Mob leader,double health,double damage){
+        var max=leader.getAttribute(Attribute.MAX_HEALTH);
+        if(max!=null){
+            double hp=Math.max(1,max.getBaseValue()*health);
+            max.setBaseValue(hp);leader.setHealth(hp);
+        }
+        var attack=leader.getAttribute(Attribute.ATTACK_DAMAGE);
+        if(attack!=null)attack.setBaseValue(attack.getBaseValue()*damage);
+        var data=leader.getPersistentDataContainer();
+        data.set(damageKey,PersistentDataType.DOUBLE,data.getOrDefault(damageKey,PersistentDataType.DOUBLE,0.0)*damage);
+        healthBar(leader,role(leader),leader.getHealth());
+        getLogger().info("Boss "+role(leader).label+" pour "+wavePlayers+" joueur(s) : PV ×"+decimal(health)+" = "
+            +decimal(leader.getHealth())+", dégâts ×"+decimal(damage)+" = "+decimal(data.get(damageKey,PersistentDataType.DOUBLE)));
+    }
     private boolean admin(Player p){
         return p.hasPermission("lutins.admin") || getConfig().getStringList("administrateurs").contains(p.getUniqueId().toString());
     }
@@ -1327,7 +1434,9 @@ public final class Lutins extends JavaPlugin implements Listener {
             move(10,t>1,Material.RED_STAINED_GLASS_PANE,"« Tier précédent",t>1?"T"+(t-1)+" V1":"déjà au tier 1");
             move(11,i>0,Material.ORANGE_STAINED_GLASS_PANE,"‹ Vague précédente",i>0?Progression.label(i-1):"première vague");
             button(13,progression.boss()?Material.WITHER_SKELETON_SKULL:Material.TARGET,progression.label(),
-                progression.size()+" lutin(s)"+(progression.boss()?" + le Chef":"")+" • PV et dégâts ×"+decimal(progression.multiplier()),
+                "Lutins pour 1 / 2 / 4 joueurs : "+Horde.total(progression.size(),1)+" / "+Horde.total(progression.size(),2)
+                    +" / "+Horde.total(progression.size(),4)+(progression.boss()?" + le boss":"")+" • PV et dégâts ×"+decimal(progression.multiplier()),
+                "En même temps au plus : 2 / 3 / 6, les autres arrivent en renfort",
                 "Record : "+Progression.label(progression.record())+" • on ne dépasse jamais le record",
                 "Réglable pendant le répit, pas pendant un combat");
             boolean next=i<progression.record();
@@ -1342,7 +1451,10 @@ public final class Lutins extends JavaPlugin implements Listener {
             String when=r==Role.CHEF?"Boss des tiers 1 à 4":r==Role.PERENOEL?"Boss final du tier 5":"Apparaît à partir du tier "+from;
             button(slot,icon,r.label+(r.boss()?" (boss)":""),when,
                 "PV : "+decimal(baseHp(r))+" de base → "+decimal(baseHp(r)*f)+" en T"+progression.tier(),
-                "Dégâts : "+decimal(baseDamage(r))+" de base → "+decimal(baseDamage(r)*f)+" en T"+progression.tier(),
+                "Dégâts : "+decimal(baseDamage(r))+" de base → "+decimal(baseDamage(r)*f)+" en T"+progression.tier()
+                    +(r==Role.GLACE?" (fiole : ×2)":r==Role.ARTIFICIER?" (explosion)":""),
+                "Attaque toutes les "+decimal(r.attack/20.0)+" s • vitesse "+decimal(r.speed)
+                    +(r.boss()?" • adapté au nombre de joueurs":""),
                 "Clic gauche / droit : PV + / − "+step,
                 "Maj + clic gauche / droit : dégâts + / − 1",
                 "S'applique aux prochains lutins");
