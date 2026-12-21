@@ -153,6 +153,11 @@ final class Banc implements Listener {
                         case "/banc/rapport","/banc/rapport/" -> {body=Rapport.page();type="text/html; charset=utf-8";}
                         case "/banc/prevision","/banc/prevision/" -> {body=Rapport.forecast();type="text/html; charset=utf-8";}
                         case "/banc/rapport.json" -> {body=Rapport.json(plugin,new File(plugin.getDataFolder(),"banc"));type="application/json; charset=utf-8";}
+                        case "/banc/reglages.json" -> {
+                            // Réglages en vigueur sur ce serveur, pour préremplir la page de prévision.
+                            body=settings().getBytes(StandardCharsets.UTF_8);
+                            type="application/json; charset=utf-8";
+                        }
                         default -> {x.sendResponseHeaders(404,-1);return;}
                     }
                     x.getResponseHeaders().set("Content-Type",type);
@@ -162,6 +167,11 @@ final class Banc implements Listener {
                 }
             });
         }
+    }
+    /** Réglages en vigueur (lus sur le fil principal du serveur). */
+    private String settings(){
+        try{return Bukkit.getScheduler().callSyncMethod(plugin,plugin::reglagesJson).get(5,java.util.concurrent.TimeUnit.SECONDS);}
+        catch(Exception e){return "{}";}
     }
     private String dashboard(){
         if(plugin.http==null)return "indisponible (url-pack externe)";
