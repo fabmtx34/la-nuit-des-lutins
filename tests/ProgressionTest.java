@@ -53,6 +53,19 @@ public class ProgressionTest {
         // Saved values are clamped.
         var odd=new Progression(40,3);
         assert odd.record()==3 && odd.index()==3;
+        // réglages par configuration
+        Progression.configure(new int[]{1,1,1,1,1,1,1,1},new int[]{1,1,1,1,1,1,1,1});
+        assert Progression.from("bonhomme")==1;
+        assert Progression.pick(1,.999).equals("bonhomme");
+        boolean refused=false;
+        try{Progression.configure(new int[]{2,2,2,2,2,2,2,2},null);}catch(IllegalArgumentException e){refused=true;}
+        assert refused:"aucun type au tier 1";
+        refused=false;
+        try{Progression.configure(new int[]{1,1},null);}catch(IllegalArgumentException e){refused=true;}
+        assert refused:"mauvaise longueur";
+        assert Progression.from("bonhomme")==1:"un refus ne change rien";
+        Progression.configure(null,null);
+        assert Progression.from("bonhomme")==4&&Progression.WEIGHT[1]==40;
         System.out.println("OK: tiers, sizes, boss, record, selection");
     }
 }

@@ -65,6 +65,19 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     // Base health and damage, editable in /lutins, before the tier multiplier.
     double baseHp(Role r){return getConfig().getDouble("lutins."+r.id+".pv",r.hp);}
+    /** Ticks between two attacks: config.yml (lutins.<id>.cadence, in seconds) or the game value. */
+    int attackTicks(Role r){return (int)Math.round(Math.clamp(getConfig().getDouble("lutins."+r.id+".cadence",r.attack/20.0),.2,10)*20);}
+    /** Applies lutins.<id>.apparition (first tier) and .frequence (weight) to the wave draw. A bad value keeps the game's. */
+    void applyProgression(){
+        int n=Progression.TYPES.length;
+        int[] from=new int[n],weight=new int[n];
+        for(int i=0;i<n;i++){
+            from[i]=getConfig().getInt("lutins."+Progression.TYPES[i]+".apparition",Progression.DEFAULT_FROM[i]);
+            weight[i]=getConfig().getInt("lutins."+Progression.TYPES[i]+".frequence",Progression.DEFAULT_WEIGHT[i]);
+        }
+        try{Progression.configure(from,weight);}
+        catch(IllegalArgumentException e){getLogger().warning("Apparition ou fréquence ignorées : "+e.getMessage());Progression.configure(null,null);}
+    }
     double baseDamage(Role r){return getConfig().getDouble("lutins."+r.id+".degats",r.damage);}
     // ---- Balance settings of config.yml, section "reglages" (tab "Prévision et réglages" of the bench) ----
     // A missing or empty value keeps the game value. Lists are by tier (1 to 5) or by number of players (1, 2, 3, 4...).
@@ -143,6 +156,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         iceHarmKey=new NamespacedKey(this,"fiole_degats");
         assassinHiddenKey=new NamespacedKey(this,"assassin_hidden");
         testArmorKey=new NamespacedKey(this,"test_armor");
+        applyProgression();
         clock=new WaveClock(getConfig().getInt("groupe",3),getConfig().getInt("intervalle",120),
             getConfig().getInt("duree-max",90),getConfig().getBoolean("vagues-actives",true));
         clock.stopped=!clock.enabled && getConfig().getBoolean("vagues-arretees",false);
@@ -360,6 +374,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         reloadConfig();
         clock.rest=Math.clamp(getConfig().getInt("intervalle",120),15,900);
         clock.duration=Math.clamp(getConfig().getInt("duree-max",90),30,300);
+        applyProgression();
         getLogger().info("Réglages rechargés.");
     }
     /** Valeurs en vigueur (celles du fichier, sinon celles du jeu), pour la page d'administration du serveur. */
@@ -369,7 +384,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         for(var r:Role.values()){
             if(!first)sb.append(',');first=false;
             sb.append('"').append(r.id).append("\":{\"nom\":\"").append(r.label.replace("\"","")).append("\",\"boss\":").append(r.boss())
-              .append(",\"pv\":").append(baseHp(r)).append(",\"degats\":").append(baseDamage(r)).append(",\"place\":").append(place(r)).append('}');
+              .append(",\"pv\":").append(baseHp(r)).append(",\"degats\":").append(baseDamage(r)).append(",\"place\":").append(place(r)).append(",\"cadence\":").append(attackTicks(r)/20.0).append(r.boss()?"":",\"apparition\":"+Progression.from(r.id)+",\"frequence\":"+Progression.WEIGHT[java.util.Arrays.asList(Progression.TYPES).indexOf(r.id)]).append('}');
         }
         sb.append("},\"pv-par-tier\":").append(getConfig().getDouble("reglages.pv-par-tier",.25));
         sb.append(",\"degats-par-tier\":[");
@@ -719,7 +734,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             }
             assassin.getPathfinder().stopPathfinding();
             if(now<nextAttack)return;
-            nextAttack=now+role.attack;
+            nextAttack=now+attackTicks(role);
             // DoHurtTarget does not swing the main hand itself; animate the selected hand explicitly.
             boolean right=mainHand;
             assassin.attack(target);
@@ -789,7 +804,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 }
             }
             if(visible && distance<=15 && now>=nextShot){
-                nextShot=now+role.attack;
+                nextShot=now+attackTicks(role);
                 throwRanged(mob,target,role);
             }
         }
@@ -1562,7 +1577,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 "PV : "+decimal(baseHp(r))+" de base → "+decimal(baseHp(r)*f)+" en T"+progression.tier(),
                 "Dégâts : "+decimal(baseDamage(r))+" de base → "+decimal(baseDamage(r)*fd)+" en T"+progression.tier()
                     +(r==Role.GLACE?" (fiole : ×2)":r==Role.ARTIFICIER?" (explosion)":""),
-                "Attaque toutes les "+decimal(r.attack/20.0)+" s • vitesse "+decimal(r.speed)
+                "Attaque toutes les "+decimal(attackTicks(r)/20.0)+" s • vitesse "+decimal(r.speed)
                     +(r.boss()?" • adapté au nombre de joueurs":""),
                 "Clic gauche / droit : PV + / − "+step,
                 "Maj + clic gauche / droit : dégâts + / − 1",
