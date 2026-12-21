@@ -19,7 +19,7 @@ if (!(Test-Path "$PaperHome/libraries/io/papermc/paper/paper-api")) {
 }
 $cp=(Get-ChildItem "$PaperHome/libraries" -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
 $out=".build/classes-"+[guid]::NewGuid()
-& (Tool javac) -encoding UTF-8 -proc:none -cp $cp -d $out src/Lutins.java src/WaveClock.java src/Progression.java src/Horde.java src/Banc.java src/Rapport.java
+& (Tool javac) -encoding UTF-8 -proc:none -cp $cp -d $out src/Lutins.java src/WaveClock.java src/Progression.java src/Horde.java src/WaveBudget.java src/Banc.java src/Rapport.java
 if($LASTEXITCODE){throw "Compilation du plugin"}
 & (Tool jar) --create --no-manifest --date=2026-06-20T00:00:00Z --file dist/lutins.zip assets pack.mcmeta
 if($LASTEXITCODE){throw "Pack de ressources"}

@@ -73,7 +73,8 @@ final class Banc implements Listener {
     private final class Fight {
         final Scenario scenario;
         final double hpFactor,damageFactor,share,size;
-        final int cap,planned;
+        final int cap;
+        int planned;
         final Deque<Lutins.Role> pending=new ArrayDeque<>();
         final Map<UUID,Bot> bots=new LinkedHashMap<>();
         final Map<UUID,Lutins.Role> elves=new LinkedHashMap<>();
@@ -114,6 +115,8 @@ final class Banc implements Listener {
     private double[] shares=new double[0];
     /** Multiplier of the reference wave size for tiers 1 to 5 (empty: 1 for every tier). */
     private double[] sizes=new double[0];
+    /** Budget of places of the first wave and growth per wave, tiers 1 to 5 (empty: the game values with a size factor of 1). */
+    private double[] starts=new double[0],steps=new double[0];
     /** Elves alive at once for 1, 2, 3, 4... players (empty: the game caps, Horde.cap). */
     private int[] caps=new int[0];
     private World world;
@@ -242,6 +245,7 @@ final class Banc implements Listener {
         boolean wantParry=false;
         double[] wantHp=GAME_GROWTH.clone(),wantDamage=GAME_GROWTH.clone(),wantShares=new double[0],wantSizes=new double[0];
         int[] wantCaps=new int[0];
+        double[] wantStarts=new double[0],wantSteps=new double[0];
         try{
             for(String a:args){
                 String v=a.toLowerCase(Locale.ROOT);
@@ -255,6 +259,8 @@ final class Banc implements Listener {
                 else if(v.startsWith("pv="))wantHp=growth(v.substring(3));
                 else if(v.startsWith("plafond="))wantCaps=Arrays.stream(v.substring(8).split(",")).mapToInt(x->Math.clamp(Integer.parseInt(x.trim()),1,40)).toArray();
                 else if(v.startsWith("taille="))wantSizes=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),.1,4)).toArray();
+                else if(v.startsWith("depart="))wantStarts=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),.05,60)).toArray();
+                else if(v.startsWith("montee="))wantSteps=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),0,30)).toArray();
                 else if(v.startsWith("part="))wantShares=Arrays.stream(v.substring(5).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x),.05,3)).toArray();
                 else if(v.startsWith("degats="))wantDamage=growth(v.substring(7));
                 else if(v.startsWith("recul="))wantResistance=Math.clamp(Double.parseDouble(v.substring(6)),0,1);
@@ -269,7 +275,7 @@ final class Banc implements Listener {
         weights=wantHorde;
         bossResistance=wantResistance;
         parry=wantParry;
-        hpGrowth=wantHp;damageGrowth=wantDamage;shares=wantShares;sizes=wantSizes;caps=wantCaps;
+        hpGrowth=wantHp;damageGrowth=wantDamage;shares=wantShares;sizes=wantSizes;caps=wantCaps;starts=wantStarts;steps=wantSteps;
         ensureWorld();
         if(savedPause==null){savedPause=Bukkit.getPauseWhenEmptyTime();Bukkit.setPauseWhenEmptyTime(0);}
         results.clear();
@@ -370,20 +376,25 @@ final class Banc implements Listener {
         else if(fight.second()>=plugin.getConfig().getInt("duree-max",90))end("temps écoulé");
         if(fight!=null && fight.ticks%10==0)refreshViews();
     }
-    private static int size(int tier,int wave){
-        var p=new Progression(Progression.LAST,Progression.LAST);
-        p.select((tier-1)*Progression.WAVES+wave-1);
-        return p.size();
+    /** Places of the first wave of a tier on the bench: the given budget, else the game's with the old size factor. */
+    private double start(int tier){
+        return starts.length>=tier?starts[tier-1]:WaveBudget.legacyStart(tier,sizes.length>=tier?sizes[tier-1]:1);
+    }
+    private double step(int tier){
+        return steps.length>=tier?steps[tier-1]:WaveBudget.legacyStep(tier,sizes.length>=tier?sizes[tier-1]:1);
     }
     private void begin(Scenario s){
         clearArena();
         var profile=chosen[0];
-        int reference=size(s.tier(),s.wave());
         double share=shares.length>=s.team()?shares[s.team()-1]:Horde.share(s.team());
-        int count=Horde.total(reference,share*(sizes.length>=s.tier()?sizes[s.tier()-1]:1));
         boolean bossWave=s.wave()==Progression.WAVES;
-        fight=new Fight(s,count+(bossWave?1:0));
-        for(int i=0;i<count;i++)fight.pending.add(Lutins.Role.of(Progression.pick(s.tier(),fight.random.nextDouble())));
+        double[] allStarts=new double[Progression.TIERS],allSteps=new double[Progression.TIERS];
+        for(int t=1;t<=Progression.TIERS;t++){allStarts[t-1]=start(t);allSteps[t-1]=step(t);}
+        double budget=WaveBudget.budget(allStarts,allSteps,s.tier(),s.wave(),bossWave)*share;
+        fight=new Fight(s,0);
+        var composition=WaveBudget.fill(budget,s.tier(),id->plugin.place(Lutins.Role.of(id)),fight.random::nextDouble);
+        fight.planned=composition.size()+(bossWave?1:0);
+        for(var id:composition)fight.pending.add(Lutins.Role.of(id));
         for(int i=0;i<s.team();i++)spawnBot(i,profile,s.tier());
         if(bossWave){
             var role=Lutins.Role.of(s.tier()==Progression.TIERS?"perenoel":"chef");
