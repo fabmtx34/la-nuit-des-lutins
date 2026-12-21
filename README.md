@@ -8,7 +8,7 @@ Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : i
 2. Le placer dans le dossier `plugins` d'un serveur Paper 26.2 (Java 25), en retirant l'ancienne version, puis redémarrer.
 3. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
 
-Au premier démarrage, le plugin crée `plugins/Lutins/config.yml`. Les joueurs n'ont rien à installer : le pack de ressources leur est proposé à la connexion (voir « Affichage »). Les réglages se font dans ce fichier (voir « Fichier de réglages ») ou en jeu avec `/lutins`. Après avoir modifié `config.yml`, la commande `/lutins recharger` le relit sans redémarrer (sauf le choix du monde, lu au démarrage). Avec un monde d'accueil séparé : `/noel` (ou `/lutins noel`) y envoie le joueur, `/hub` (ou `/lutins hub`) le ramène, et `/lutins noel <joueur>` (administrateur) y envoie quelqu'un d'autre.
+Au premier démarrage, le plugin crée `plugins/Lutins/config.yml`. Les joueurs n'ont rien à installer : le pack de ressources leur est proposé à la connexion (voir « Affichage »). Les réglages se font dans ce fichier (voir « Fichier de réglages ») ou en jeu avec `/lutins`. Après avoir modifié `config.yml`, la commande `/lutins recharger` le relit sans redémarrer (sauf le choix du monde, lu au démarrage). `/lutins help` récapitule les commandes que chacun a le droit d'utiliser. Avec un monde d'accueil séparé : `/noel` (ou `/lutins noel`) y envoie le joueur, `/hub` (ou `/lutins hub`) le ramène, et `/lutins noel <joueur>` (administrateur) y envoie quelqu'un d'autre.
 
 ## Fichier de réglages
 

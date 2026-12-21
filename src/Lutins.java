@@ -415,7 +415,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(!cmd.getName().equalsIgnoreCase("lutins"))return null;
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
-            choices.add("noel");choices.add("hub");
+            choices.add("help");choices.add("noel");choices.add("hub");
             if(admin(p)){choices.add("hud");choices.add("reset-test");choices.add("banc");choices.add("arrivee");}
         }else if(args.length==2 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p && admin(p)){
             choices.add("on");choices.add("off");
@@ -466,6 +466,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             return true;
         }
         if(args.length==0){openAdmin(sender);return true;}
+        if(args.length==1 && (args[0].equalsIgnoreCase("help")||args[0].equalsIgnoreCase("aide"))){help(sender);return true;}
         if(args.length==1 && args[0].equalsIgnoreCase("recharger")){
             if(sender instanceof Player player && !admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}
             recharger();
@@ -502,8 +503,25 @@ public final class Lutins extends JavaPlugin implements Listener {
             configureHud(player,args);
             return true;
         }
-        sender.sendMessage("Commandes disponibles : /noel • /hub"+(sender instanceof Player p && admin(p)?" • /lutins • /lutins hud • /lutins reset-test • /lutins banc • /lutins arrivee":""));
+        help(sender);
         return true;
+    }
+    /** Récapitulatif des commandes : chacun voit ce qu'il a le droit d'utiliser. */
+    private void help(CommandSender sender){
+        sender.sendMessage(Component.text("La Nuit des Lutins : commandes",GOLD));
+        sender.sendMessage("/noel : aller au monde de Noël (vagues de lutins)");
+        sender.sendMessage("/hub : revenir au monde d'accueil");
+        if(sender instanceof Player p && !admin(p))return;
+        if(sender instanceof Player)sender.sendMessage("/lutins : menu d'administration (vagues, répit, durée, aperçu des lutins)");
+        sender.sendMessage("/lutins noel|hub <joueur> : envoyer un joueur dans l'un des deux mondes");
+        if(sender instanceof Player){
+            sender.sendMessage("/lutins arrivee : enregistrer ton emplacement comme point d'arrivée du monde de Noël");
+            sender.sendMessage("/lutins hud [on|off] : afficher ou masquer le tableau des lutins pour toi");
+            sender.sendMessage("/lutins reset-test : terminer le test et retirer les lutins de test");
+        }
+        sender.sendMessage("/lutins recharger : relire config.yml (sauf le choix du monde)");
+        sender.sendMessage("/lutins banc ... : banc d'essai avec joueurs simulés");
+        sender.sendMessage("PV et dégâts des lutins : page d'administration web");
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
     public void filter(CreatureSpawnEvent e){
@@ -1797,7 +1815,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 +" | Répit "+clock.rest+" s | Combat "+clock.duration+" s");
             return;
         }
-        if(!admin(p)){p.sendMessage("Accès réservé aux administrateurs des vagues.");return;}
+        if(!admin(p)){help(p);return;}
         var menu=new AdminMenu();menu.render(p);p.openInventory(menu.inv);
     }
     @EventHandler public void drag(org.bukkit.event.inventory.InventoryDragEvent e){
