@@ -415,9 +415,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(!cmd.getName().equalsIgnoreCase("lutins"))return null;
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
-            choices.add("hud");choices.add("noel");choices.add("hub");
-            if(admin(p)){choices.add("reset-test");choices.add("banc");choices.add("arrivee");}
-        }else if(args.length==2 && args[0].equalsIgnoreCase("hud")){
+            choices.add("noel");choices.add("hub");
+            if(admin(p)){choices.add("hud");choices.add("reset-test");choices.add("banc");choices.add("arrivee");}
+        }else if(args.length==2 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p && admin(p)){
             choices.add("on");choices.add("off");
         }else if(args.length==2 && args[0].equalsIgnoreCase("banc")){
             choices.addAll(Banc.COMMANDS);
@@ -498,10 +498,11 @@ public final class Lutins extends JavaPlugin implements Listener {
             return true;
         }
         if(args[0].equalsIgnoreCase("hud") && sender instanceof Player player){
+            if(!admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}
             configureHud(player,args);
             return true;
         }
-        sender.sendMessage("Commandes disponibles : /lutins hud • /lutins noel • /lutins hub"+(sender instanceof Player p && admin(p)?" • /lutins • /lutins reset-test":""));
+        sender.sendMessage("Commandes disponibles : /noel • /hub"+(sender instanceof Player p && admin(p)?" • /lutins • /lutins hud • /lutins reset-test • /lutins banc • /lutins arrivee":""));
         return true;
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
