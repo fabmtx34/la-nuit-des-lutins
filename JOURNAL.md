@@ -254,3 +254,32 @@ La version correspond au plugin en service sur le serveur de test. La release pu
 - Release : https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.5.2
 - SHA-256 du JAR : 1D181BCFDA805B3A02382679A5192BAD70C0B0CC02CE45C8B233AE43E8F40AF5
 - SHA-256 du pack : AA32E4F87FDA96568BE5EA2C889CC9C7AC1BAE3D2527251F46774370D834A80A
+
+## 21 décembre 2026 — objectifs d'équilibrage validés avant simulation
+
+L'utilisateur veut une simulation reproductible, individuelle et en horde, pour trouver les bonnes valeurs de PV, de dégâts, de cadence d'attaque et de vitesse de déplacement à chacun des cinq tiers. Le danger doit dépendre du rôle tactique, de la résistance, de la mobilité et des synergies entre les créatures. Le tableau suivant est la référence validée ; les valeurs numériques restent à déterminer.
+
+| Créature | Classe | Rôle tactique | DPS souhaité | Résistance souhaitée | Vitesse d'attaque souhaitée | Vitesse de déplacement souhaitée |
+| --- | --- | --- | --- | --- | --- | --- |
+| Coureur | Éclaireur | Masse et harcèlement | Faible | Faible | Rapide | Très rapide |
+| Traqueur | Fantassin | DPS régulier | Moyen à élevé | Moyenne | Normale | Normale |
+| Colosse | Tank | Encaisse et désorganise | Élevé | Très élevée | Lente | Lente |
+| Assassin | Assassin | Attaque surprise, DPS pur | Très élevé | Faible | Moyenne | Très rapide |
+| Lutin de glace | Contrôleur | Debuffs, poison et ralentissement | Faible | Faible | Lente | Moyenne |
+| Artificier | Artillerie | Dégâts à distance et de zone | Élevé | Faible | Lente | Moyenne |
+| Bonhomme de neige | Tireur | Harcèlement continu à distance | Moyen | Moyenne | Rapide | Lente |
+| Démolisseur | Briseur de défenses | Destruction et pression | Élevé | Élevée | Lente | Lente |
+| Chef des lutins | Boss de mêlée | Tank et DPS de zone | Très élevé | Très élevée | Lente | Moyenne |
+| Père Noël corrompu | Boss final | DPS magique et invocation | Extrême | Extrême | Moyenne | Moyenne |
+
+Les Coureurs doivent être nombreux et peu dangereux individuellement : le danger vient de leur masse, de leur vitesse et de leur pression combinée. Les DPS purs infligent de forts dégâts sur une courte durée. Les attaques à distance, les dégâts sur la durée et les debuffs doivent inciter le joueur à prioriser ces ennemis et à aller les chercher. Le Colosse et le Chef protègent indirectement le reste de la horde en occupant le joueur. Le Démolisseur fragilise les défenses.
+
+### Simulation à relancer
+
+- Partir de la version 1.5.2, des dix rôles et des valeurs de base dans `src/Lutins.java`. Conserver les modifications de configuration du serveur de test comme scénario de référence distinct des valeurs par défaut.
+- Simuler chaque créature isolément puis les compositions des vagues existantes, en utilisant les règles de `src/Progression.java` : cinq tiers de six vagues, boss en sixième vague, déverrouillage des types selon le tier, augmentation des PV et des dégâts de 25 % par tier.
+- Comparer plusieurs profils de joueurs et situations : combat au corps à corps, poursuite des tireurs, esquive, équipement et taille du groupe. Intégrer le délai de frappe, la distance de combat, les soins éventuels, les effets de contrôle, le poison, les explosions, le recul et les renforts du Père Noël. Évaluer les PV, les coups pour tuer, le temps nécessaire pour tuer, le DPS individuel, la pression cumulée de la horde et les risques de défaite.
+- Distinguer une simulation estimative d'un test réel dans Paper. La simulation ne doit pas prendre les DPS chronométrés avec l'armure de test pour des mesures exactes, notamment parce que celle-ci annule les dégâts et modifie les intervalles d'invulnérabilité.
+- Proposer des valeurs de base et une table de progression par tier, les justifier par les résultats et relancer plusieurs fois les scénarios avec une graine contrôlée. Ne modifier le plugin qu'après validation de l'équilibrage proposé.
+
+État de reprise : la simulation n'a pas encore été exécutée à la demande de l'utilisateur, qui privilégie la sauvegarde de ces décisions avant l'épuisement éventuel de son crédit. La version publique et celle du serveur restent la 1.5.2.
