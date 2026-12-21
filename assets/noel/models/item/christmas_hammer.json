@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "noel:item/christmas_hammer"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "translation": [
+        0,
+        3.8,
+        0.5
+      ],
+      "rotation": [
+        0,
+        -90,
+        55
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ]
+    },
+    "thirdperson_lefthand": {
+      "translation": [
+        0,
+        3.8,
+        0.5
+      ],
+      "rotation": [
+        0,
+        90,
+        -55
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ]
+    }
+  }
+}

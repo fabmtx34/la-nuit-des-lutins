@@ -179,3 +179,78 @@ Liste prévue au départ, avec le lien vers les types du plugin : Lutin vert = T
 | Lutin démolisseur | Détruit les barricades |
 | Bonhomme de neige maléfique | Attaque à distance |
 | Père Noël corrompu | Boss final |
+
+## 21 décembre 2026 — reprise dans Codex, versions 1.4.2 à 1.5.2
+
+Développement local poursuivi après le travail de Claude. La carte et la progression ont été conservées. Les décisions ci-dessous remplacent les anciennes décisions concernant le Voleur, les commandes et les essais.
+
+### Fonctionnalités et décisions
+
+| Version | Changements |
+| --- | --- |
+| 1.4.2 | Le Voleur devient l'Assassin. Conservation de la tenue noire et or et de l'identifiant interne stable `voleur` (sauvegardes, configuration, statistiques et textures). Suppression du vol, de la fuite avec l'objet et de la perte d'objet. 12 PV, 7 dégâts, déplacement 0,37. |
+| 1.4.3 | Assassin invisible et silencieux dès son apparition, équipement, nom et barre de PV masqués. Réapparition à la première attaque réussie ; il reste visible ensuite. |
+| 1.4.4 | Aperçu interactif : dix créatures alignées, clic droit pour activer une seule créature, passage du testeur en survie. La sélection suivante retire la créature active et ses renforts. Essais exclus des statistiques de vague. |
+| 1.4.5 | Lors du clic sur l'Assassin de test, déplacement à 16 blocs environ sur terrain accessible avant invisibilité, afin de laisser une vraie phase d'approche. Messages et journal de la révélation. |
+| 1.4.6–1.4.7 | Simplification : `/lutins` ouvre directement l'administration, `/lutins reset-test` ou bouton Terminer retire les créatures et projectiles de test, revient en créatif, sans recréer automatiquement le rang. `/lutins hud [on ou off]` contrôle le tableau. Retrait de l'ancien affichage de statistiques dans le chat, de `/lutins-admin`, de `/lutins admin` et de `/lutins test`. |
+| 1.4.8 | Deux dagues en acier, garde dorée et manche sombre, modèle personnalisé plus court, une par main. |
+| 1.4.9–1.4.10 | Objectif de mêlée dédié, alternance main droite/gauche et attaque native Minecraft (dégâts configurables, protections normales). L'Assassin a finalement une cadence de 75 % du lutin classique, soit 27 ticks (1,35 s) par coup et 7 PV de base par coup. |
+| 1.5.0 | Armes personnalisées pour tous les types et comportements associés. Création des textures pixel art et des modèles avec `tools/armes.ps1`. |
+| 1.5.1 | Armure de test turquoise (bouton du menu). Le plastron précédent est placé dans l'inventaire si une case est disponible. L'armure annule les dégâts uniquement pour un administrateur pendant son aperçu. Les dégâts avant annulation sont journalisés et affichés ; un coup annulé par l'armure révèle quand même l'Assassin. Les attaques des mobs restent inchangées. |
+| 1.5.2 | Animation d'estoc STAB sur les deux dagues, huit ticks, main alternée. Objectif de combat à distance dédié pour l'Artificier, le Lutin de glace et le Bonhomme de neige : approche, recul avec recherche de chemin et maintien de la distance. Journal des dégâts reçus et PV restants des créatures testées. Durée de l'aperçu portée à dix minutes, retour en créatif à son expiration. |
+
+### Armes et comportements actuels
+
+| Type | Arme | Comportement |
+| --- | --- | --- |
+| Coureur | Deux sucres d'orge | Attaques alternées, 14 ticks |
+| Traqueur | Épée dentelée | Mêlée standard |
+| Colosse | Marteau de Noël | Coup lourd, 32 ticks, recul |
+| Lutin de glace | Bâton de glace | Maintient 5–9 blocs, projectiles de potion glacés toutes les 60 ticks, effets existants |
+| Artificier | Cadeau 3D rouge et or lancé à la main | Maintient 7–11 blocs, recul à vitesse réduite (0,72 fois sa vitesse de navigation), lance toutes les 70 ticks |
+| Assassin | Deux dagues | Approche invisible et silencieuse, estoc alterné ; 27 ticks |
+| Démolisseur | Masse de démolition | Mêlée standard et destruction des blocs fragiles |
+| Bonhomme de neige | Boules de glace | Maintient 5–9 blocs, lance toutes les 20 ticks. Le modèle vanilla ne représente pas les objets dans ses branches |
+| Chef | Grande hache | 30 ticks, attaque de zone à demi-dégâts sur les autres joueurs proches |
+| Père Noël corrompu | Sceptre de Noël | Projectiles magiques à distance (60 % des dégâts de base mis à l'échelle), invocation de deux Coureurs toutes les 15 s |
+
+Le pack utilise des sélecteurs de modèles basés sur les données personnalisées d'objets, avec un modèle vanilla de secours. Les armes sont des accessoires lorsque nécessaire, afin que leurs attributs vanilla ne s'additionnent pas aux dégâts réglés par le plugin. Les polices et shaders sont conservés.
+
+### Résultats des essais et équilibrage en attente
+
+Les essais individuels ont confirmé les dégâts bloqués, la furtivité de l'Assassin, ses attaques successives et le fonctionnement du menu. Les essais de 08:25 à 08:30 ont mesuré les DPS suivants au tier 3 (PV par seconde, entre les coups, après les éventuelles protections du joueur).
+
+| Type | DPS observé |
+| --- | ---: |
+| Coureur | 3,50 |
+| Traqueur | 3,46 |
+| Colosse | 3,02 |
+| Lutin de glace | 0,75 |
+| Artificier | 1,03 |
+| Assassin | 4,69 |
+| Démolisseur | 5,44 |
+| Bonhomme de neige | 2,38 |
+| Chef | 2,80 |
+| Père Noël + ses renforts | 11,18 |
+
+Ces mesures sont exploratoires. Les attaques à distance, le poison, les déplacements, les protections portées et les invocations ne rendent pas le test strictement reproductible. La protection de test annule l'événement de dégâts, ce qui peut modifier la cadence réellement observée en combat ordinaire. Le joueur a jugé cet essai insuffisamment représentatif pour équilibrer l'ensemble. Aucune augmentation ou réduction des dégâts de base n'a été appliquée sur la seule foi de ces mesures.
+
+Pour la suite, prendre en compte la résistance (PV de base, armure éventuelle, mobilité), puis définir une méthode de comparaison reproductible. Le Coureur peut être fort en DPS s'il compense par sa faible résistance, mais l'utilisateur envisage de le placer sous le Traqueur et le Colosse. Le Bonhomme de neige et le Chef pourraient mériter une amélioration ; cela reste à décider. Le réglage des PV et dégâts est toujours disponible dans `/lutins`.
+
+L'utilisateur a validé les nouvelles animations dans sa partie et demande de sauvegarder l'état actuel avant tout nouvel équilibrage.
+
+### Reprendre le développement
+
+- Serveur de test Paper 26.2, Java 25. Dossier `D:\IA\Minecraft\essai-paper`, port 25566, carte `noel-paper`, pack local sur 127.0.0.1:8127. À la dernière vérification, version 1.5.2, tier 3 vague 6, vagues arrêtées pour les essais.
+- Dépôt de développement `D:\IA\Minecraft\la-nuit-des-lutins`. Construire avec `./build.ps1 -PaperHome D:/IA/Minecraft/essai-paper -JdkBin D:/IA/Minecraft/.build/jdk-25.0.5.1/bin`. Les fichiers sont `dist/Lutins-Paper-1.5.2.jar` et `dist/lutins.zip`.
+- À chaque nouveau pack, fournir le JAR et le ZIP issus de la même compilation. L'option locale `pack-public-version: 1.4.1` est restée en place sur le serveur de test pour éviter la publication du pack pendant le développement. Désormais, supprimer cette option au prochain redémarrage si les autres PC doivent recevoir le pack public 1.5.2. Les clients locaux reçoivent le pack intégré le plus récent.
+- Les commandes `/creatif` et `/survie` appartiennent au petit plugin local ModesTest ; elles ne sont pas incluses dans Lutins.
+- Ne pas publier les sauvegardes, données de joueurs, journaux serveur, fichiers de connexion, caches ou anciennes versions compilées. Le journal de développement, les sources et les licences sont suivis par Git.
+
+### Publication de la 1.5.2
+
+La version correspond au plugin en service sur le serveur de test. La release publique regroupe le JAR, le pack de ressources correspondant et les trois fichiers de licence. Aucun équilibrage supplémentaire ne fait partie de cette publication.
+
+- Release : https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.5.2
+- SHA-256 du JAR : 1D181BCFDA805B3A02382679A5192BAD70C0B0CC02CE45C8B233AE43E8F40AF5
+- SHA-256 du pack : AA32E4F87FDA96568BE5EA2C889CC9C7AC1BAE3D2527251F46774370D834A80A

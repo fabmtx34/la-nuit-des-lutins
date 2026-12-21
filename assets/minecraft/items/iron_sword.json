@@ -1,0 +1,62 @@
+{
+  "model": {
+    "property": "minecraft:custom_model_data",
+    "cases": [
+      {
+        "model": {
+          "model": "noel:item/assassin_dagger",
+          "type": "minecraft:model"
+        },
+        "when": "noel:assassin_dagger"
+      },
+      {
+        "model": {
+          "model": "noel:item/candy_cane",
+          "type": "minecraft:model"
+        },
+        "when": "noel:candy_cane"
+      },
+      {
+        "model": {
+          "model": "noel:item/serrated_sword",
+          "type": "minecraft:model"
+        },
+        "when": "noel:serrated_sword"
+      },
+      {
+        "model": {
+          "model": "noel:item/christmas_hammer",
+          "type": "minecraft:model"
+        },
+        "when": "noel:christmas_hammer"
+      },
+      {
+        "model": {
+          "model": "noel:item/demolition_mace",
+          "type": "minecraft:model"
+        },
+        "when": "noel:demolition_mace"
+      },
+      {
+        "model": {
+          "model": "noel:item/chief_axe",
+          "type": "minecraft:model"
+        },
+        "when": "noel:chief_axe"
+      },
+      {
+        "model": {
+          "model": "noel:item/santa_sceptre",
+          "type": "minecraft:model"
+        },
+        "when": "noel:santa_sceptre"
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/iron_sword"
+    },
+    "type": "minecraft:select",
+    "index": 0
+  }
+}

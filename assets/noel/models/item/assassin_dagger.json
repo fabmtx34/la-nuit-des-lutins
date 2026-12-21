@@ -1,0 +1,18 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "noel:item/assassin_dagger"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [0,-90,55],
+      "translation": [0,2.4,0.5],
+      "scale": [0.62,0.62,0.62]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0,90,-55],
+      "translation": [0,2.4,0.5],
+      "scale": [0.62,0.62,0.62]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "model": {
+    "property": "minecraft:custom_model_data",
+    "cases": [
+      {
+        "model": {
+          "model": "noel:item/frost_ball",
+          "type": "minecraft:model"
+        },
+        "when": "noel:frost_ball"
+      },
+      {
+        "model": {
+          "model": "noel:item/dark_magic",
+          "type": "minecraft:model"
+        },
+        "when": "noel:dark_magic"
+      }
+    ],
+    "fallback": {
+      "type": "minecraft:model",
+      "model": "minecraft:item/snowball"
+    },
+    "type": "minecraft:select",
+    "index": 0
+  }
+}

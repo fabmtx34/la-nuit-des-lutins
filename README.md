@@ -1,10 +1,10 @@
-# La Nuit des Lutins · 1.4.1
+# La Nuit des Lutins · 1.5.2
 
 Plugin pour serveur Paper 26.2 (Java 25). Les joueurs n'installent aucun mod : ils rejoignent avec Minecraft Java 26.2 et acceptent le pack de ressources proposé à la connexion.
 
 ## Installation
 
-Télécharger `Lutins-Paper-1.4.1.jar` depuis la [release v1.4.1](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.4.1), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
+Télécharger `Lutins-Paper-1.5.2.jar` depuis la [release v1.5.2](https://github.com/fabmtx34/la-nuit-des-lutins/releases/tag/v1.5.2), le placer dans le dossier `plugins` du serveur en retirant l'ancienne version, puis redémarrer. Utiliser une carte réservée à Noël et la sauvegarder avant : les autres monstres sont bloqués dans le monde des lutins.
 
 ## Progression des vagues
 
@@ -14,22 +14,22 @@ Les vagues s’enchaînent en 5 tiers de 6 vagues. Le nombre de lutins augmente 
 | --- | --- | --- | --- | --- |
 | 1 | 2 à 4 | ×1 | Coureur, Traqueur | Chef des lutins |
 | 2 | 4 à 8 | ×1,25 | Colosse, Lutin de glace | Chef des lutins |
-| 3 | 6 à 12 | ×1,5 | Artificier, Voleur | Chef des lutins |
+| 3 | 6 à 12 | ×1,5 | Artificier, Assassin | Chef des lutins |
 | 4 | 8 à 16 | ×1,75 | Démolisseur, Bonhomme de neige | Chef des lutins |
 | 5 | 10 à 20 | ×2 | aucun | Père Noël corrompu |
 
-| Lutin | Comportement |
+| Lutin | Arme et comportement |
 | --- | --- |
-| Coureur (rouge) | Rapide et agressif. |
-| Traqueur (vert) | Attaque classique au corps à corps. |
-| Colosse (violet) | Lent, résistant, repousse fort. |
-| Lutin de glace (bleu) | Comme la sorcière : garde ses distances et lance des fioles (lenteur surtout, poison, dégâts). |
-| Artificier (jaune) | Garde ses distances et lance des cadeaux explosifs. L’explosion ne casse que des blocs fragiles. |
-| Voleur (noir et or) | Prend l’objet tenu en main, puis s’enfuit. Il le lâche à sa mort, l’objet est perdu s’il se retire. |
-| Démolisseur (orange) | Casse les blocs fragiles qui le séparent de sa cible : bois, portes, barrières, laine, verre, terre. |
-| Bonhomme de neige | Golem de neige du jeu, hostile aux joueurs. Ses boules de neige blessent. Il ne fond pas. |
-| Chef des lutins | Boss des tiers 1 à 4 : un Colosse géant. |
-| Père Noël corrompu | Boss final : appelle deux Coureurs toutes les 15 secondes. |
+| Coureur (rouge) | Deux sucres d'orge pointus, attaques alternées rapides. |
+| Traqueur (vert) | Épée dentelée, mêlée standard. |
+| Colosse (violet) | Marteau de Noël, coups lents, résistance et recul. |
+| Lutin de glace (bleu) | Bâton de glace, maintient 5 à 9 blocs et lance des fioles glacées. |
+| Artificier (jaune) | Maintient 7 à 11 blocs, recule devant le joueur et lance des cadeaux explosifs à la main. |
+| Assassin (noir et or) | Invisible et silencieux pendant son approche, puis alterne deux dagues toutes les 1,35 s. |
+| Démolisseur (orange) | Masse de démolition, casse les blocs fragiles. |
+| Bonhomme de neige | Se déplace, maintient 5 à 9 blocs et lance des boules de glace. Ne fond pas. |
+| Chef des lutins | Grande hache et attaques de zone, boss des tiers 1 à 4. |
+| Père Noël corrompu | Sceptre, projectiles magiques et invocation de deux Coureurs toutes les 15 secondes. |
 
 Les lutins ne se blessent jamais entre eux. Chaque lutin a une barre de PV au-dessus de la tête.
 
@@ -39,10 +39,11 @@ Une vague est réussie quand les joueurs ont tué tous les lutins. Si le temps d
 
 ## Réglages en jeu
 
-Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté à la liste `administrateurs` du fichier `plugins/Lutins/config.yml` peut ouvrir `/lutins-admin` (ou `/lutins admin`). Les changements sont enregistrés pour le serveur dès le clic.
+Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté à la liste `administrateurs` du fichier `plugins/Lutins/config.yml` peut ouvrir `/lutins`. Les changements sont enregistrés pour le serveur dès le clic.
 
 - **Progression** : vague précédente ou suivante, tier précédent ou suivant. On peut revenir en arrière librement, mais jamais au-delà du record, c’est-à-dire de la vague la plus avancée déjà atteinte. Le changement se fait pendant le répit.
-- **Aperçu des lutins** (visible en mode créatif) : fait apparaître les dix lutins devant soi, immobiles et invulnérables, pendant 60 secondes. Ils ne comptent pas dans les statistiques.
+- **Aperçu des lutins** (en créatif) : aligne les dix lutins pendant dix minutes. Un clic droit lance le combat individuel. Le bouton **Terminer / reset du test** ou la commande `/lutins reset-test` retire les lutins et leurs projectiles, puis revient en créatif. Relancer le test pour recommencer.
+- **Armure de test** : bouton qui équipe un plastron turquoise. Il bloque les dégâts pendant les essais et journalise les dégâts bloqués. Les coups reçus par les lutins d'essai et leurs PV restants sont aussi journalisés.
 - **Arrêter** rappelle les lutins (la vague sera rejouée). **Suspendre** fige le décompte et les lutins sur place.
 - **Répit** entre deux vagues : 15 à 900 s, 120 s au départ.
 - **Durée maximale du combat** : 30 à 300 s, 90 s au départ.
@@ -51,13 +52,12 @@ Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté �
 Les boutons près de la valeur changent une unité. Ceux des extrémités changent quinze secondes. Les réglages de durée tiennent compte du temps déjà écoulé.
 
 - La cloche annonce une vague. Les joueurs proches se partagent le même groupe. Pour les joueurs éloignés, le serveur répartit l’effectif entre les zones. Un terrain encombré peut réduire le groupe.
-- Aucun renfort ne rejoint une vague en cours. Quand elle est vaincue, le répit commence. À la fin du temps de combat, les survivants automatiques sont rappelés. Les anciens lutins du prototype peuvent aussi disparaître au chargement de leur zone.
+- Les vagues ne reçoivent pas de renforts périodiques, sauf les Coureurs invoqués par le Père Noël. Quand elle est vaincue, le répit commence. À la fin du temps de combat, les survivants automatiques sont rappelés. Les anciens lutins du prototype peuvent aussi disparaître au chargement de leur zone.
 - Le bouton rouge arrête les vagues et rappelle les lutins automatiques. Le bouton vert relance le décompte. Le cor démarre une vague pendant le répit. Le décompte se fige sans joueur en survie ou aventure ayant chargé le pack.
-- `/lutins` indique les statistiques. Les opérateurs ont également `/lutins test` pour faire apparaître les variantes manuellement. Ces créatures comptent dans les statistiques mais restent hors des vagues.
 
 ## Affichage
 
-Le PC serveur reçoit le pack intégré au plugin par la boucle locale. Les autres joueurs reçoivent le même pack depuis la release GitHub de la version installée (`releases/download/v<version>/lutins.zip`). Le pack inclut un shader de texte qui ancre le tableau au bord supérieur droit. `/lutins hud off` masque le tableau et `/lutins hud` le rétablit.
+Le PC serveur reçoit le pack intégré au plugin par la boucle locale. Les autres joueurs reçoivent le même pack depuis la release GitHub de la version installée (`releases/download/v<version>/lutins.zip`). Supprimer une éventuelle option locale `pack-public-version: 1.4.1` pour distribuer les nouvelles armes aux autres PC après la mise à jour. Le pack inclut un shader de texte qui ancre le tableau au bord supérieur droit. `/lutins hud` bascule le tableau. `/lutins hud on` et `/lutins hud off` le règlent directement.
 
 ## Développement
 
