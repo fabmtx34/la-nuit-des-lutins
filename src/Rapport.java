@@ -423,7 +423,7 @@ function draw(){
  const st=stats(rows,kind),showSim=profile==='standard';
  $('legend').innerHTML=TEAMS.map(n=>'<span><span style="color:'+COLOR[n]+'"><i class="dot"></i></span>'+NAME[n]+'</span>').join('')
   +'<span><i style="border-color:var(--text-secondary)"></i>prévision</span><span><i class="dash" style="border-color:#5b6677"></i>prévision du jeu actuel</span>'
-  +(showSim?'<span><i class="dash" style="border-color:var(--text-secondary);opacity:.5"></i>simulation</span>':'');
+  +(showSim?'<span><i class="dash" style="border-color:var(--text-secondary);opacity:.5"></i>simulation</span>':'')+(REAL.length?'<span>○ combats réels du serveur ('+REAL.length+')</span>':'');
  const svg=$('win'),{x,y}=axes(svg,760,360,52,28,1,pct);
  if(showSim)simLines(svg,x,y,kind);
  TEAMS.forEach(n=>{
@@ -431,6 +431,7 @@ function draw(){
   const line=[1,2,3,4,5].map(t=>[x(t),y(predict(cfg,profile,t,n,kind))]);
   svg.append(path(line,{stroke:COLOR[n],'stroke-width':2}));endLabel(svg,line[4],n);});
  points(svg,x,y,st,kind,(t,n)=>'<br>Prévision : '+pct(predict(cfg,profile,t,n,kind))+'<br>Jeu actuel : '+pct(predict(GAME,profile,t,n,kind)),4);
+ realPoints(svg,x,y,kind);
  const [a,b,c]=fit.w;
  $('fit').innerHTML='Calé sur '+fit.n+' combats, dont '+fit.lost+' perdus. Victoire = 1 / (1 + e<sup>−('+a.toFixed(2)+' '+(b<0?'−':'+')+' '+Math.abs(b).toFixed(2)+' ln R '+(c<0?'−':'+')+' '+Math.abs(c).toFixed(2)+' boss)</sup>). '
   +'R est le rapport de force d’une vague : PV de tous ses lutins × dégâts par seconde des lutins présents en même temps (au plus le plafond, compté en places), divisé par dégâts par seconde × résistance des joueurs. Chaque coup passe par la formule d’armure de Minecraft : un gros coup perce mieux l’armure. '
@@ -504,6 +505,18 @@ function applyServer(S){
  for(const id in S.types||{})for(const k in map){const e=document.querySelector('input[data-role="'+id+'"][data-key="'+map[k]+'"]');
   if(e&&!e.disabled&&S.types[id][k]!==undefined)e.value=+(+S.types[id][k]).toFixed(4);}
  draw();}
+// Combats réels du serveur choisi (fichier combats.csv), tirés de la page d'administration.
+let REAL=[];
+async function loadReal(){REAL=[];
+ if(ADMIN){try{const r=await fetch(CIBLE==='autre'?'/combats.csv?cible=autre':'/combats.csv',{cache:'no-store'});
+  if(r.ok){const L=(await r.text()).split(String.fromCharCode(10)),H=L[0].split(';'),ix=k=>H.indexOf(k);
+   if(ix('joueurs')>=0&&ix('resultat')>=0)REAL=L.slice(1).filter(l=>l.indexOf(';')>0).map(l=>{const c=l.split(';');return{n:+c[ix('joueurs')],t:+c[ix('tier')],w:+c[ix('vague')],win:c[ix('resultat')]==='victoire',s:0,dmg:0,dead:0};});}}catch(e){}}
+ draw();}
+function realPoints(svg,x,y,kind){const st=stats(REAL,kind);
+ TEAMS.forEach((n,ti)=>{for(let t=1;t<=5;t++){const o=st[t+'|'+n];if(!o)continue;const cx=x(t)+(ti-1)*7,cy=y(o.k/o.n);
+  svg.append(svgEl('circle',{cx,cy,r:8,fill:'none',stroke:COLOR[n],'stroke-width':2.5}));
+  const hit=svgEl('circle',{cx,cy,r:11,fill:'transparent'});svg.append(hit);
+  hover(hit,'<b>Combats réels • Tier '+t+' • '+NAME[n]+'</b><br>'+o.k+' victoires sur '+o.n+' combats ('+pct(o.k/o.n)+')<br>Joués avec les réglages du serveur à ce moment-là.');}});}
 // Page ouverte depuis une page d'administration : choix du serveur, récupérer, diffuser, profils.
 let ADMIN=null,CIBLE='ici',JETON='';
 const msgB=t=>{$('msgbarre').textContent=t;};
@@ -534,10 +547,10 @@ async function adminInit(){
  ADMIN=c.cibles;const bar=$('barre'),first=document.querySelector('section');first.parentNode.insertBefore(bar,first);bar.style.cssText='position:sticky;top:0;z-index:5;background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:10px 14px';$('serveur').style.display='none';
  const sel=$('cible');for(const t of ADMIN){const o=document.createElement('option');o.value=t.id;o.textContent=t.nom;sel.appendChild(o);}
  try{JETON=(await (await fetch('/etat.json')).json()).jeton;}catch(e){}
- await listeProfils();majConnex();
- sel.onchange=()=>{CIBLE=sel.value;majConnex();msgB('Serveur « '+cibleNow().nom+' » choisi. Tes valeurs n’ont pas changé.');};
+ await listeProfils();majConnex();loadReal();
+ sel.onchange=()=>{CIBLE=sel.value;majConnex();loadReal();msgB('Serveur « '+cibleNow().nom+' » choisi. Tes valeurs n’ont pas changé.');};
  $('seco').onclick=async()=>{const r=await post({action:'cible-connecter',cible:CIBLE,texte:$('mdp').value});$('mdp').value='';
-  if(!r.ok){msgB(r.erreur||'Connexion impossible.');return;}cibleNow().connecte=true;majConnex();msgB('Connecté à « '+cibleNow().nom+' ». Tes valeurs n’ont pas changé : clique sur « Récupérer » pour charger les siennes.');};
+  if(!r.ok){msgB(r.erreur||'Connexion impossible.');return;}cibleNow().connecte=true;majConnex();loadReal();msgB('Connecté à « '+cibleNow().nom+' ». Tes valeurs n’ont pas changé : clique sur « Récupérer » pour charger les siennes.');};
  $('recup').onclick=recup;
  $('diffuse').onclick=async()=>{if(!confirm('Envoyer les réglages de la page au serveur « '+cibleNow().nom+' » ? Ils comptent dès la vague suivante.'))return;
   const o={action:'cible-diffuser',cible:CIBLE},m=profilMap();for(const k in m)o['r:'+k]=m[k];
