@@ -697,6 +697,17 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(auto){members.add(z.getUniqueId());memberRole.put(z.getUniqueId(),r);}
         if(auto && r.boss())boss=z.getUniqueId();
         track(z,r);
+        if(getConfig().getBoolean("debug-equipement",false)){
+            var id=z.getUniqueId();
+            Bukkit.getScheduler().runTaskLater(this,()->{
+                var e=Bukkit.getEntity(id);
+                if(!(e instanceof Mob mob)){getLogger().info("Équipement "+r.id+" : lutin disparu");return;}
+                var hand=mob.getEquipment().getItemInMainHand();
+                var meta=hand.hasItemMeta()?hand.getItemMeta():null;
+                getLogger().info("Équipement "+r.id+" (vague) : main="+hand.getType()+", modèle="+(meta!=null&&meta.hasItemModel()?meta.getItemModel():"aucun")
+                    +", données="+(meta!=null?meta.getCustomModelDataComponent().getStrings():"aucune")+", tête="+mob.getEquipment().getHelmet().getType());
+            },20);
+        }
         change(r,"apparus");
         if(target!=null)z.setTarget(target);
         return true;
