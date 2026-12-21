@@ -416,7 +416,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
             choices.add("help");choices.add("noel");choices.add("hub");
-            if(admin(p)){choices.add("hud");choices.add("reset-test");choices.add("banc");choices.add("arrivee");}
+            if(admin(p)){choices.add("hud");choices.add("arrivee");}
         }else if(args.length==2 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p && admin(p)){
             choices.add("on");choices.add("off");
         }else if(args.length==2 && args[0].equalsIgnoreCase("banc")){
@@ -517,10 +517,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(sender instanceof Player){
             sender.sendMessage("/lutins arrivee : enregistrer ton emplacement comme point d'arrivée du monde de Noël");
             sender.sendMessage("/lutins hud [on|off] : afficher ou masquer le tableau des lutins pour toi");
-            sender.sendMessage("/lutins reset-test : terminer le test et retirer les lutins de test");
         }
         sender.sendMessage("/lutins recharger : relire config.yml (sauf le choix du monde)");
-        sender.sendMessage("/lutins banc ... : banc d'essai avec joueurs simulés");
         sender.sendMessage("PV et dégâts des lutins : page d'administration web");
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
