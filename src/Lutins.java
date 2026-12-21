@@ -503,7 +503,19 @@ public final class Lutins extends JavaPlugin implements Listener {
         return name.startsWith("lutin")?"un "+name:"un lutin "+name;
     }
     // The health bar is part of the name: keep death messages readable.
+    /** Damage measured during a real wave, for the recording of fights (combats/combats.csv). */
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void measureDamage(EntityDamageByEntityEvent e){
+        if(!clock.active())return;
+        double d=e.getFinalDamage();
+        if(e.getEntity() instanceof Player && source(e.getDamager()) instanceof Role)waveDamageTaken+=d;
+        else if(members.contains(e.getEntity().getUniqueId())){
+            Entity who=e.getDamager() instanceof Projectile pr && pr.getShooter() instanceof Entity sh?sh:e.getDamager();
+            if(who instanceof Player)waveDamageDealt+=Math.min(d,e.getEntity() instanceof LivingEntity l?l.getHealth():d);
+        }
+    }
     @EventHandler public void playerDeath(PlayerDeathEvent e){
+        if(clock.active())wavePlayerDeaths++;
         if(e.getEntity().getLastDamageCause() instanceof EntityDamageByEntityEvent d && source(d.getDamager()) instanceof Role r)
             e.deathMessage(Component.text(e.getEntity().getName()+" a été tué par "+killer(r),RED));
     }
@@ -1066,7 +1078,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     private int waveCap=Integer.MAX_VALUE,wavePlayers,combatSecond,lastGroup;
     // Current wave report, written to the console when the wave ends.
     private String waveName="";
-    private int wave,waveSize,waveKilled;
+    private int wave,waveSize,waveKilled,waveMaxAlive,wavePlayerDeaths;
+    private double waveDamageTaken,waveDamageDealt;
     private Progression progression;
     // Tier boss of the current wave, with its health bar shown to every player of the world.
     private UUID boss;
@@ -1096,6 +1109,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         boolean targets=canSpawn() && world.getPlayers().stream().anyMatch(this::eligible);
         if(clock.enabled && clock.active()){
             combatSecond++;
+            waveMaxAlive=Math.max(waveMaxAlive,members.size());
             if(Horde.reinforce(load(),pending.size(),waveCap,combatSecond,lastGroup))reinforce();
         }
         // A wave goes on while elves are alive or still to come.
@@ -1147,8 +1161,46 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(bossBar!=null)bossBar.removeAll();
         bossBar=null;boss=null;
     }
+    private static final String FIGHT_HEADER="instant;profil;joueurs;tier;vague;resultat;duree_s;prevus;tues;disparus;max_simultanes;plafond;degats_recus;degats_infliges;morts_joueurs;boss";
+    /** Appends one line per real wave to combats/combats.csv (same vocabulary as the bench CSV). */
+    private void recordFight(String outcome,long seconds){
+        try{
+            var dir=new File(getDataFolder(),"combats");
+            if(!dir.isDirectory()&&!dir.mkdirs())return;
+            var file=new File(dir,"combats.csv");
+            boolean fresh=!file.exists();
+            String result=outcome.startsWith("réussie")?"victoire":outcome.startsWith("ratée")?"defaite":"sans_combat";
+            int lost=waveLost.values().stream().mapToInt(Integer::intValue).sum();
+            String profile=getConfig().getString("profil-actif","").replace(';',' ');
+            String line=String.join(";",java.time.Instant.now().toString(),profile,""+wavePlayers,""+progression.tier(),""+progression.wave(),result,""+seconds,
+                ""+waveSize,""+waveKilled,""+lost,""+waveMaxAlive,""+waveCap,String.format(Locale.ROOT,"%.1f",waveDamageTaken),String.format(Locale.ROOT,"%.1f",waveDamageDealt),
+                ""+wavePlayerDeaths,progression.boss()?"oui":"non");
+            java.nio.file.Files.writeString(file.toPath(),(fresh?FIGHT_HEADER+"\n":"")+line+"\n",java.nio.charset.StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
+        }catch(IOException|RuntimeException ex){getLogger().warning("Combat non enregistré : "+ex);}
+    }
+    /** Live state of the current wave, for the administration page. */
+    public String directJson(){
+        var sb=new StringBuilder("{");
+        sb.append("\"phase\":\"").append(phase().replace("\"","'")).append("\",\"actif\":").append(clock.active())
+          .append(",\"restant\":").append(clock.remaining()).append(",\"tier\":").append(progression.tier()).append(",\"vague\":").append(progression.wave())
+          .append(",\"boss\":").append(progression.boss()).append(",\"joueurs\":").append(wavePlayers).append(",\"plafond\":").append(waveCap)
+          .append(",\"attente\":").append(pending.size()).append(",\"prevus\":").append(waveSize).append(",\"tues\":").append(waveKilled)
+          .append(",\"max\":").append(waveMaxAlive).append(",\"degatsRecus\":").append(String.format(Locale.ROOT,"%.1f",waveDamageTaken))
+          .append(",\"degatsInfliges\":").append(String.format(Locale.ROOT,"%.1f",waveDamageDealt)).append(",\"mortsJoueurs\":").append(wavePlayerDeaths)
+          .append(",\"profil\":\"").append(getConfig().getString("profil-actif","").replace("\"","").replace("\\","")).append("\",\"lutins\":[");
+        boolean first=true;
+        for(var r:Role.values()){
+            int alive=alive(r),dead=waveDead.getOrDefault(r,0);
+            if(alive==0&&dead==0)continue;
+            sb.append(first?"":",").append("{\"id\":\"").append(r.id).append("\",\"nom\":\"").append(r.label.replace("\"","")).append("\",\"vivants\":").append(alive).append(",\"morts\":").append(dead).append('}');
+            first=false;
+        }
+        return sb.append("]}").toString();
+    }
     private void report(String outcome){
         long seconds=(System.currentTimeMillis()-waveStart)/1000;
+        recordFight(outcome,seconds);
         getLogger().info("Vague "+waveName+" "+outcome+" après "+seconds+" s : "+waveSize+" apparu(s), "
             +waveKilled+" tué(s), disparus sans mourir "+(waveLost.isEmpty()?"aucun":waveLost));
     }
@@ -1242,7 +1294,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
         clock.begin();
         wave++;waveName=Progression.label(progression.index());
-        waveSize=members.size()+pending.size();waveKilled=0;waveLost.clear();waveStart=System.currentTimeMillis();
+        waveSize=members.size()+pending.size();waveKilled=0;waveMaxAlive=members.size();wavePlayerDeaths=0;waveDamageTaken=0;waveDamageDealt=0;waveLost.clear();waveStart=System.currentTimeMillis();
         getLogger().info("Vague "+waveName+" (n° "+wave+" depuis le démarrage) : "+waveSize+" lutin(s) pour "
             +targets.size()+" joueur(s), "+members.size()+" au premier groupe, "+waveCap+" places en même temps au plus, PV ×"
             +decimal(hpFactor(progression.tier()))+", dégâts ×"+decimal(damageFactor(progression.tier()))+(boss!=null?", avec boss":""));

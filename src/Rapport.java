@@ -219,7 +219,7 @@ main.fc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
  <p class="muted" style="margin:4px 0 0">Trait plein : prévision avec tes réglages. Pointillé gris : réglages actuels du jeu. Points : taux mesurés sur le banc.</p>
 </section>
 <section>
- <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="reset">Revenir aux réglages du jeu</button></p>
+ <p style="margin:0"><button id="copy">Copier mes réglages pour Claude</button> <button id="copyprofile">Copier le profil pour le serveur</button> <button id="reset">Revenir aux réglages du jeu</button></p>
  <p class="muted" id="saved" style="margin:6px 0 0">Tes réglages sont gardés dans ce navigateur, même après avoir fermé la page.</p>
  <pre id="summary" style="display:none;max-height:22vh;overflow:auto"></pre>
 </section>
@@ -470,6 +470,16 @@ load().then(()=>{GAME=gameConfig();buildInputs();restore();
  for(const id of ['config','profile','kind'])$(id).addEventListener('input',draw);
  $('copy').onclick=async()=>{const text=summary(),box=$('summary');box.textContent=text;box.style.display='block';
   try{await navigator.clipboard.writeText(text);$('saved').textContent='Réglages copiés : colle-les dans ton message à Claude.';}
+  catch(err){$('saved').textContent='Copie automatique impossible : sélectionne le texte ci-dessous et copie-le.';}};
+ $('copyprofile').onclick=async()=>{
+  const nom=prompt('Nom du profil','Prévision '+new Date().toLocaleDateString('fr-FR'));if(!nom||!nom.trim())return;
+  const cfg=readConfig(),L=['profil: '+nom.trim()],f=v=>+(+v).toFixed(2);
+  L.push('reglages.pv-par-tier='+f(cfg.g),'reglages.degats-par-tier='+cfg.dmg.map(f).join(','),'reglages.taille-vagues='+cfg.size.map(f).join(','),
+   'reglages.part-horde='+cfg.share.map(f).join(','),'reglages.plafond='+cfg.cap.map(v=>Math.round(v)).join(','));
+  for(const id in cfg.roles){const r=cfg.roles[id];L.push('lutins.'+id+'.pv='+f(r.hp),'lutins.'+id+'.degats='+f(r.dmg),'lutins.'+id+'.cadence='+f(r.attack/20));
+   if(!r.boss)L.push('lutins.'+id+'.apparition='+Math.round(r.from),'lutins.'+id+'.frequence='+Math.round(r.freq),'lutins.'+id+'.place='+f(r.place));}
+  const text=L.join('\\n'),box=$('summary');box.textContent=text;box.style.display='block';
+  try{await navigator.clipboard.writeText(text);$('saved').textContent='Profil copié : colle-le dans « Importer » de l'+"'"+'onglet Lutins de la page d'+"'"+'administration du serveur.';}
   catch(err){$('saved').textContent='Copie automatique impossible : sélectionne le texte ci-dessous et copie-le.';}};
  $('reset').onclick=()=>{$('g').value=.25;GAME.dmg.forEach((v,i)=>$('d'+i).value=v);GAME.share.forEach((v,i)=>$('p'+i).value=v);GAME.cap.forEach((v,i)=>$('c'+i).value=v);GAME.size.forEach((v,i)=>$('w'+i).value=v);
   document.querySelectorAll('input[data-role]').forEach(e=>{if(e.disabled)return;const r=GAME.roles[e.dataset.role],k=e.dataset.key;e.value=k==='attack'?(r.attack/20).toFixed(2):r[k];});draw();};
