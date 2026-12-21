@@ -1756,7 +1756,6 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
         void role(int slot,Material icon,Role r){
             double f=hpFactor(progression.tier()),fd=damageFactor(progression.tier());
-            int step=r.boss()?10:2;
             int from=Progression.from(r.id);
             String when=r==Role.CHEF?"Boss des tiers 1 à 4":r==Role.PERENOEL?"Boss final du tier 5":"Apparaît à partir du tier "+from;
             button(slot,icon,r.label+(r.boss()?" (boss)":""),when,
@@ -1765,9 +1764,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                     +(r==Role.GLACE?" (fiole : ×2)":r==Role.ARTIFICIER?" (explosion)":""),
                 "Attaque toutes les "+decimal(attackTicks(r)/20.0)+" s • vitesse "+decimal(r.speed)
                     +(r.boss()?" • adapté au nombre de joueurs":""),
-                "Clic gauche / droit : PV + / − "+step,
-                "Maj + clic gauche / droit : dégâts + / − 1",
-                "S'applique aux prochains lutins");
+                "PV et dégâts : à régler depuis la page d'administration");
         }
         void render(Player viewer){
             status();
@@ -1875,10 +1872,8 @@ public final class Lutins extends JavaPlugin implements Listener {
                 save=false;
             }
             case 36,37,38,39,40,41,42,43,44,51 -> {
-                Role r=ROLE_SLOTS.get(slot);
-                int sign=e.isLeftClick()?1:-1;
-                if(e.isShiftClick())getConfig().set("lutins."+r.id+".degats",Math.clamp(baseDamage(r)+sign,0,100));
-                else getConfig().set("lutins."+r.id+".pv",Math.clamp(baseHp(r)+sign*(r.boss()?10:2),1,1000));
+                // PV et dégâts des lutins : réglés depuis la page d'administration, plus depuis ce menu.
+                return;
             }
             default -> {
                 if(!e.isLeftClick())return;
