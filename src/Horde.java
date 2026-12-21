@@ -34,6 +34,26 @@ final class Horde {
         return pending>0 && living<=cap/2 && second-lastGroup>=GROUP_DELAY;
     }
 
+    // ---- "Paquets" variant, under test on the bench (December 2026) ----
+    // A Coureur takes half a place under the cap, and the next group waits until a third of the cap is left,
+    // so groups come bigger and less often. Not used by the game yet.
+    /** Weight sets under test. Bosses and roles not listed take one place. */
+    static final java.util.Map<String,java.util.Map<String,Double>> WEIGHTS=java.util.Map.of(
+        "paquets",java.util.Map.of("coureur",.5),
+        "paquets-gros",java.util.Map.of("coureur",.5,"colosse",1.25,"demolisseur",1.25),
+        "paquets-masse",java.util.Map.of("coureur",.25,"colosse",1.5,"demolisseur",1.5));
+    /** Place taken under the cap by an elf of this role id, in a weight set. */
+    static double weight(String roleId,String set){
+        var table=WEIGHTS.get(set);
+        return table==null?1:table.getOrDefault(roleId,1.0);
+    }
+    /** Whether one more elf of this weight still fits under the cap. */
+    static boolean fits(double load,double weight,int cap){return load+weight<=cap+1e-9;}
+    /** A new pack comes when at most a third of the cap is taken, three seconds after the previous group. */
+    static boolean reinforcePack(double load,int pending,int cap,int second,int lastGroup){
+        return pending>0 && load<=cap/3.0+1e-9 && second-lastGroup>=GROUP_DELAY;
+    }
+
     // Boss health and damage factors for 1, 2 and 4 players, by tier. Index 0: health, 1: damage.
     private static final double[][] CHEF={{.30,.65},{.50,.75},{.85,.90}};
     private static final double[][] CHEF_T3={{.24,.50},{.45,.65},{.85,.90}};
