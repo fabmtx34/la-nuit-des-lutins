@@ -355,8 +355,42 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(args.length>0)choices.removeIf(choice->!choice.startsWith(args[args.length-1].toLowerCase(Locale.ROOT)));
         return choices;
     }
+    /** Relit config.yml. Les réglages d'équilibrage sont lus à chaque usage ; seul le rythme est copié en mémoire. */
+    public void recharger(){
+        reloadConfig();
+        clock.rest=Math.clamp(getConfig().getInt("intervalle",120),15,900);
+        clock.duration=Math.clamp(getConfig().getInt("duree-max",90),30,300);
+        getLogger().info("Réglages rechargés.");
+    }
+    /** Valeurs en vigueur (celles du fichier, sinon celles du jeu), pour la page d'administration du serveur. */
+    public String reglagesJson(){
+        var sb=new StringBuilder("{\"types\":{");
+        boolean first=true;
+        for(var r:Role.values()){
+            if(!first)sb.append(',');first=false;
+            sb.append('"').append(r.id).append("\":{\"nom\":\"").append(r.label.replace("\"","")).append("\",\"boss\":").append(r.boss())
+              .append(",\"pv\":").append(baseHp(r)).append(",\"degats\":").append(baseDamage(r)).append(",\"place\":").append(place(r)).append('}');
+        }
+        sb.append("},\"pv-par-tier\":").append(getConfig().getDouble("reglages.pv-par-tier",.25));
+        sb.append(",\"degats-par-tier\":[");
+        for(int t=1;t<=5;t++)sb.append(t>1?",":"").append(damageFactor(t));
+        sb.append("],\"taille-vagues\":[");
+        for(int t=1;t<=5;t++)sb.append(t>1?",":"").append(sizeFactor(t));
+        sb.append("],\"part-horde\":[");
+        for(int n=1;n<=4;n++)sb.append(n>1?",":"").append(share(n));
+        sb.append("],\"plafond\":[");
+        for(int n=1;n<=4;n++)sb.append(n>1?",":"").append(cap(n));
+        sb.append("],\"intervalle\":").append(clock.rest).append(",\"duree-max\":").append(clock.duration).append('}');
+        return sb.toString();
+    }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(args.length==0){openAdmin(sender);return true;}
+        if(args.length==1 && args[0].equalsIgnoreCase("recharger")){
+            if(sender instanceof Player player && !admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}
+            recharger();
+            sender.sendMessage("Réglages rechargés : "+clock.rest+" s de répit, "+clock.duration+" s de combat maximum.");
+            return true;
+        }
         if(args.length==1 && args[0].equalsIgnoreCase("reset-test")){
             if(sender instanceof Player player && admin(player))resetPreview(player);
             else sender.sendMessage("Accès réservé aux administrateurs des lutins.");
