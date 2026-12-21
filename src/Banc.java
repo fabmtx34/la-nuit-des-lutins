@@ -261,7 +261,7 @@ final class Banc implements Listener {
                 else if(v.startsWith("taille="))wantSizes=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),.1,4)).toArray();
                 else if(v.startsWith("depart="))wantStarts=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),.05,60)).toArray();
                 else if(v.startsWith("montee="))wantSteps=Arrays.stream(v.substring(7).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x.trim()),0,30)).toArray();
-                else if(v.startsWith("part="))wantShares=Arrays.stream(v.substring(5).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x),.05,3)).toArray();
+                else if(v.startsWith("part="))wantShares=Arrays.stream(v.substring(5).split(",")).mapToDouble(x->Math.clamp(Double.parseDouble(x),.05,20)).toArray();
                 else if(v.startsWith("degats="))wantDamage=growth(v.substring(7));
                 else if(v.startsWith("recul="))wantResistance=Math.clamp(Double.parseDouble(v.substring(6)),0,1);
                 else if(v.startsWith("horde=") && (v.equals("horde=jeu") || Horde.WEIGHTS.containsKey(v.substring(6))))wantHorde=v.substring(6);
