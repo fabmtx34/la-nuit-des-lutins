@@ -86,7 +86,7 @@ Un opérateur, un joueur ayant la permission `lutins.admin` ou un UUID ajouté �
 - **Arrêter** rappelle les lutins (la vague sera rejouée). **Suspendre** fige le décompte et les lutins sur place.
 - **Répit** entre deux vagues : 15 à 900 s, 120 s au départ.
 - **Durée maximale du combat** : 30 à 300 s, 90 s au départ.
-- **PV et dégâts de base** de chacun des dix types, boss compris. Clic gauche ou droit pour les PV, Maj + clic pour les dégâts. Le multiplicateur du tier s’applique ensuite. Les nouveaux réglages valent pour les prochains lutins.
+- **PV et dégâts de base** de chacun des dix types, boss compris : à régler depuis la page web « Prévision et réglages » (le menu ne les modifie plus). Le multiplicateur du tier s’applique ensuite. Les nouveaux réglages valent pour les prochains lutins.
 
 Les boutons près de la valeur changent une unité. Ceux des extrémités changent quinze secondes. Les réglages de durée tiennent compte du temps déjà écoulé.
 
@@ -97,6 +97,22 @@ Les boutons près de la valeur changent une unité. Ceux des extrémités change
 ## Affichage
 
 Le PC serveur reçoit le pack intégré au plugin par la boucle locale. Les autres joueurs reçoivent le même pack depuis la release GitHub de la version installée (`releases/download/v<version>/lutins.zip`). Supprimer une éventuelle option locale `pack-public-version: 1.4.1` pour distribuer les nouvelles armes aux autres PC après la mise à jour. Le pack inclut un shader de texte qui ancre le tableau au bord supérieur droit. `/lutins hud` bascule le tableau. `/lutins hud on` et `/lutins hud off` le règlent directement.
+
+Pour essayer un pack modifié avant de le publier, garder l'ancienne version pour les autres PC avec `pack-public-version` et son empreinte SHA-1 dans `pack-public-sha1`. Sans ces deux options, tout le monde reçoit le pack de la version installée.
+
+### Blocs cadeaux
+
+Le pack habille cinq états inutilisés des blocs de champignon géant en cadeaux de Noël à poser dans le décor. Les champignons naturels gardent leur apparence. Les propriétés non citées valent `false`.
+
+| Cadeau | Bloc à poser |
+|---|---|
+| Rouge | `red_mushroom_block[down=true,up=false,east=false,…]` |
+| Vert | `brown_mushroom_block[down=true,up=false,east=false,…]` |
+| Bleu | `mushroom_stem[down=true,up=false,east=false,…]` |
+| Blanc | `red_mushroom_block[down=true,up=false,east=true,…]` |
+| Violet | `brown_mushroom_block[down=true,up=false,east=true,…]` |
+
+Écrire les six propriétés dans la commande, par exemple `/setblock ~ ~ ~ minecraft:red_mushroom_block[down=true,up=false,north=false,south=false,east=false,west=false]`. Mettre `disable-mushroom-block-updates: true` dans `config/paper-global.yml`, sinon deux cadeaux du même bloc posés côte à côte changent d'apparence.
 
 ## Statistiques et banc d'essai
 

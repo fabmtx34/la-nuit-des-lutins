@@ -272,6 +272,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(remote(p)){
             String version=getConfig().getString("pack-public-version",getPluginMeta().getVersion());
             from="https://github.com/fabmtx34/la-nuit-des-lutins/releases/download/v"+version+"/lutins.zip";
+            // Le pack publié peut différer du pack local en cours d'essai : il garde alors sa propre empreinte.
+            String sha=getConfig().getString("pack-public-sha1","").trim();
+            if(sha.matches("[0-9a-fA-F]{40}"))deliveredHash=HexFormat.of().parseHex(sha);
             if(version.equals("1.4.1"))
                 deliveredHash=HexFormat.of().parseHex("09cf3b47faae8c9fded93f78ac6a0b2ed7abfa05");
         }
