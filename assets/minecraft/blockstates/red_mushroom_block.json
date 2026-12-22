@@ -1,0 +1,331 @@
+{
+ "multipart": [
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "north": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/red_mushroom_block"
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "east": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/red_mushroom_block",
+    "uvlock": true,
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "south": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/red_mushroom_block",
+    "uvlock": true,
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "west": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/red_mushroom_block",
+    "uvlock": true,
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "up": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/red_mushroom_block",
+    "uvlock": true,
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "down": "true"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/red_mushroom_block",
+    "uvlock": true,
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "north": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/mushroom_block_inside"
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "east": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/mushroom_block_inside",
+    "y": 90
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "south": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/mushroom_block_inside",
+    "y": 180
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "west": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/mushroom_block_inside",
+    "y": 270
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "up": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/mushroom_block_inside",
+    "x": 270
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "OR": [
+       {
+        "up": "true"
+       },
+       {
+        "down": "false"
+       }
+      ]
+     },
+     {
+      "down": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "minecraft:block/mushroom_block_inside",
+    "x": 90
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "up": "false",
+      "down": "true"
+     },
+     {
+      "OR": [
+       {
+        "east": "false"
+       },
+       {
+        "north": "true"
+       },
+       {
+        "south": "true"
+       },
+       {
+        "west": "true"
+       }
+      ]
+     }
+    ]
+   },
+   "apply": {
+    "model": "noel:block/cadeau_rouge"
+   }
+  },
+  {
+   "when": {
+    "AND": [
+     {
+      "up": "false",
+      "down": "true"
+     },
+     {
+      "north": "false",
+      "east": "true",
+      "south": "false",
+      "west": "false"
+     }
+    ]
+   },
+   "apply": {
+    "model": "noel:block/cadeau_blanc"
+   }
+  }
+ ]
+}
