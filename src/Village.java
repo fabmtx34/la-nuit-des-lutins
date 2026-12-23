@@ -54,7 +54,7 @@ final class Village implements Listener {
 
     Village(Lutins plugin,World world,VillageAffaires belongings,VillageLumieres.Table table){
         this.plugin=plugin;this.world=world;this.belongings=belongings;
-        lights=new VillageLumieres(plugin,world,table,clock::running,plugin.getLogger()::info);
+        lights=new VillageLumieres(plugin,world,table,clock::running,plugin.getLogger()::info,this::shine);
         decor=new VillageDecor(plugin,world,this::kept,Lutins::fragile,plugin::admin,clock::running);
         Bukkit.getPluginManager().registerEvents(decor,plugin);
         reload();
@@ -136,8 +136,9 @@ final class Village implements Listener {
     /** In the village the elves break blocks through smash only: nothing falls, everything comes back. */
     boolean guards(Block b){return b.getWorld()==world;}
     boolean smash(Block b){return decor.smash(b);}
+    private void shine(List<Block> around){decor.shine(around,number("lumiere-boules",7,0,15));}
     /** Never broken, whatever the settings. */
-    private boolean kept(Block b){return inWorkshop(b.getLocation()) || isBell(b) || isGift(b) || giftBlock(b.getType()) || lights.looksLike(b);}
+    private boolean kept(Block b){return inWorkshop(b.getLocation()) || isBell(b) || isGift(b) || giftBlock(b.getType()) || b.getType()==Material.LIGHT || lights.looksLike(b);}
     /** No elf appears in the workshop or against its walls. */
     boolean noSpawn(Location at){return zone!=null && at.getWorld()==world && zone.contains(at.getX(),at.getY(),at.getZ(),2);}
     /** A wave has been won. The last boss, or each boss if asked, ends the event. */
