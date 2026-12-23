@@ -73,7 +73,7 @@ village:
   # Blocs qui ouvrent le choix de l'équipement. Vide : tous les blocs cadeaux du pack dans l'atelier.
   cadeaux: []
   equipement:
-    # Kit du départ (après une mort, chacun garde celui qu'il a choisi) : epee, hache, lance, masse, arc, arbalete, bouclier, legere.
+    # Kit du départ (après une mort, chacun garde celui qu'il a choisi) : epee, hache, lance, masse, arc, arbalete, bouclier. Style au départ : ajouter tank ou ambidextre (sinon normal).
     base: [epee, bouclier]
     melee-max: 2
     distance-max: 1
@@ -88,12 +88,13 @@ village:
   copies-jours: 30
 # Combat selon l'équipement tenu et aggro des lutins. Désactivé par défaut.
 # Main gauche : bouclier = tank, épée, hache, lance ou masse = deux armes, autre chose = jeu normal.
+# Pendant l'event du village, c'est le style choisi dans l'atelier qui décide : normal, tank ou ambidextre.
 combat:
   actif: false
   # Écrit chaque minute dans la console le temps pris par le combat.
   mesure: false
   # Secondes avant les bonus d'un nouvel objet en main gauche.
-  delai-main-gauche: 3
+  delai-main-gauche: 0
   bouclier:
     parade: [0.10, 0.15, 0.20, 0.25, 0.30]   # chance de parade automatique, paliers 1 à 5
     degats-infliges: 0.8

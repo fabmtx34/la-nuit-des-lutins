@@ -1312,6 +1312,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     boolean waveActive(){return clock.enabled && clock.active();}
     boolean combatant(Player p){return eligible(p) && (village==null || !village.sheltered(p));}
     World lutinWorld(){return world;}
+    /** Style chosen for the village event, null outside it: the held equipment decides alone. */
+    VillageEquipement.Style style(Player p){return village==null?null:village.style(p);}
     /** A parried blow counts as a blocked blow in the measures of the wave. */
     void parried(Role r,double damage){roleStats.hit(r.id,damage,0,true);}
     private void announce(String message){

@@ -121,7 +121,10 @@ Une cloche, un village, une nuit de défense.
 - **Cliquer sur la cloche** réunit les joueurs du monde dans l'atelier. La nuit tombe pendant le compte à rebours, puis les vagues commencent. À la fin, le jour revient.
 - **Les affaires de chacun sont mises de côté** sur le disque avant l'event (inventaire, armure, main gauche, expérience, vie, faim, effets, mode de jeu, position), puis rendues à la fin, au départ du village ou à la connexion suivante. Si la sauvegarde échoue, le joueur garde tout et ne participe pas.
 - **L'atelier est sûr** : les lutins n'y entrent pas et n'y tirent pas. On y réapparaît, et on en ressort automatiquement pendant une vague.
-- **Les cadeaux de l'atelier** ouvrent le choix de l'équipement, avant la nuit et entre les vagues. Les matières suivent les tiers : cuir et pierre, cuivre, fer, diamant, netherite.
+- **Les cadeaux de l'atelier** ouvrent le choix de l'équipement, avant la nuit et entre les vagues. Les armes suivent les tiers : pierre, cuivre, fer, diamant, netherite. Chacun choisit un style :
+  - **Normal** : équipement libre (armes, arc ou arbalète, bouclier simple). Armure du tier, jusqu'au diamant.
+  - **Tank** : une arme et un bouclier, parade automatique, attire les lutins. Un niveau d'armure de plus, le seul en netherite.
+  - **Ambidextre** : deux armes au choix, clic gauche pour la main droite, clic droit pour la main gauche. Un niveau d'armure de moins, mailles au plus.
 - **Le village est protégé** : les joueurs ne posent et ne cassent rien ; les administrateurs construisent hors event. Les lutins cassent seulement les portes, trappes et portillons en bois, et les étals choisis dans `village.etals`. Tout est remis en état à la fin, même après une coupure du serveur.
 - **Les lumières du pack** posées dans le village s'allument pendant le compte à rebours et s'éteignent à la fin. Elles sont trouvées toutes seules. Les vrais pièges à fil restent utilisables.
 
@@ -136,7 +139,7 @@ Autres commandes : `/lutins village lancer`, `/lutins village arreter`.
 
 ## Combat selon l'équipement tenu (option `combat.actif`, désactivée par défaut)
 
-L'objet en main gauche décide de la façon de jouer, après 3 secondes :
+Pendant l'event du village, le style choisi décide. Sinon, c'est l'objet en main gauche :
 - **Bouclier** : parade automatique (10 à 30 % selon le palier), menace triplée, dégâts infligés réduits de 20 %. S'accroupir en levant le bouclier provoque les lutins proches.
 - **Épée, hache, lance ou masse** : clic droit pour frapper de la main gauche, sans recul. Impossible avec une armure en fer, diamant ou netherite.
 - **Autre chose** : jeu normal.

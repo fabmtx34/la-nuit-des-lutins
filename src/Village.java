@@ -31,6 +31,8 @@ final class Village implements Listener {
     /** A player taking part: belongings put aside, equipment of the event. */
     private static final class Participant {
         VillageEquipement.Choix choice;
+        /** Style of the kit held now. */
+        VillageEquipement.Style worn;
         /** Slots of the kit at the last death, to give each item back where it was. */
         Map<String,Integer> places=Map.of();
         final VillageAbri shelter=new VillageAbri();
@@ -131,6 +133,11 @@ final class Village implements Listener {
     Location arrival(){return arrival==null?null:arrival.clone();}
     boolean inWorkshop(Location at){return zone!=null && at.getWorld()==world && zone.contains(at.getX(),at.getY(),at.getZ());}
     boolean takesPart(Player p){return participants.containsKey(p.getUniqueId());}
+    /** Style of a participant, null for anyone else. */
+    VillageEquipement.Style style(Player p){
+        var who=participants.get(p.getUniqueId());
+        return who==null?null:who.choice.style;
+    }
     boolean showsPanel(){return clock.phase()==VillageHorloge.Phase.VAGUES;}
     /** Players counted in the waves. Those in the workshop count: the rest time goes on while they choose. */
     boolean fights(Player p){return clock.phase()==VillageHorloge.Phase.VAGUES && participants.containsKey(p.getUniqueId());}
@@ -342,7 +349,7 @@ final class Village implements Listener {
             if(now && p.getOpenInventory().getTopInventory().getHolder() instanceof GiftMenu)p.closeInventory();
             if(!now)arrows(p);
         }
-        if(!now)say(Component.text("Répit : les cadeaux de l'atelier sont ouverts, tier "+plugin.tier()+" ("+VillageEquipement.MATERIAL[VillageEquipement.index(plugin.tier())]+").",GREEN));
+        if(!now)say(Component.text("Répit : les cadeaux de l'atelier sont ouverts, tier "+plugin.tier()+" (armes en "+VillageEquipement.MATERIAL[VillageEquipement.index(plugin.tier())]+").",GREEN));
     }
     /** Elves do not aim at sheltered players and do not stay in the workshop. */
     private void guard(){
@@ -400,6 +407,9 @@ final class Village implements Listener {
         for(int i=0;i<inventory.getSize();i++){String tag=belongings.tag(inventory.getItem(i));if(tag!=null)before.putIfAbsent(tag,i);}
         if(before.isEmpty())before.putAll(who.places);
         who.places=Map.of();
+        // Another style: other hands, everything goes back to its usual slot.
+        if(who.worn!=who.choice.style)before.clear();
+        who.worn=who.choice.style;
         belongings.clean(p);
         who.choice.kit(plugin.tier(),number("equipement.masse-palier",4,1,5)).forEach((tag,name)->{
             var type=Material.matchMaterial(name);
@@ -409,7 +419,7 @@ final class Village implements Listener {
             if(yes("equipement.incassable",true) && type.getMaxDurability()>0)meta.setUnbreakable(true);
             meta.lore(List.of(Component.text("Matériel de l'event",GRAY)));
             stack.setItemMeta(meta);
-            int slot=before.getOrDefault(tag,VillageEquipement.slot(tag));
+            int slot=before.getOrDefault(tag,who.choice.slot(tag));
             if(inventory.getItem(slot) instanceof ItemStack taken && !taken.isEmpty())slot=inventory.firstEmpty();
             if(slot>=0)inventory.setItem(slot,stack);
         });
@@ -443,26 +453,34 @@ final class Village implements Listener {
             stack.setItemMeta(meta);
             inv.setItem(slot,stack);
         }
+        private void style(int slot,String item,VillageEquipement.Style style,VillageEquipement.Choix c,int tier,String... lines){
+            var all=new ArrayList<>(List.of(lines));
+            all.add("Armure : "+VillageEquipement.armorName(tier,style));
+            button(slot,item,"Style "+style.label.toLowerCase(Locale.ROOT)+(c.style==style?" (choisi)":""),c.style==style,all.toArray(String[]::new));
+        }
         void render(Participant who){
             inv.clear();
             int tier=plugin.tier(),mace=number("equipement.masse-palier",4,1,5);
             var c=who.choice;
-            button(4,"SPRUCE_SAPLING","Tier "+tier+" : "+VillageEquipement.MATERIAL[VillageEquipement.index(tier)],false,
+            button(4,"SPRUCE_SAPLING","Tier "+tier+" : armes en "+VillageEquipement.MATERIAL[VillageEquipement.index(tier)],false,
                 "Tout est gratuit et changeable entre deux vagues.","Chaque clic remet ton matériel au tier actuel.");
-            boolean lightWorn=c.light && tier>=VillageEquipement.LIGHT_FROM;
-            button(11,VillageEquipement.armor(tier,false).get(1),"Armure du tier",!lightWorn,"Armure complète");
-            if(tier>=VillageEquipement.LIGHT_FROM)button(15,"CHAINMAIL_CHESTPLATE","Armure légère (mailles)",lightWorn,"Moins de protection","Permet une arme dans chaque main");
+            style(11,"IRON_SWORD",VillageEquipement.Style.NORMAL,c,tier,"Équipement libre : armes, arc, bouclier","La main gauche ne frappe pas");
+            style(13,"SHIELD",VillageEquipement.Style.TANK,c,tier,"Une arme et un bouclier","Pare tout seul, attire les lutins, frappe moins fort","S'accroupir en levant le bouclier : provocation");
+            style(15,"GOLDEN_AXE",VillageEquipement.Style.AMBIDEXTRE,c,tier,"Une arme dans chaque main, au choix","Clic gauche : main droite. Clic droit : main gauche");
+            boolean free=c.style==VillageEquipement.Style.NORMAL;
             int slot=19;
             for(var a:VillageEquipement.Arme.values()){
-                if(a.allowed(tier,mace)){
+                if(!a.allowed(tier,mace))button(slot,"GRAY_STAINED_GLASS_PANE",a.label,false,"À partir du tier "+mace);
+                else if(c.max(a)==0)button(slot,"GRAY_STAINED_GLASS_PANE",a.label,false,"Style normal seulement");
+                else{
                     int n=c.count(a);
-                    button(slot,a.item(tier),a.label+(n>0?" (prise"+(n>1?" ×"+n:"")+")":""),n>0,"Clic gauche : prendre","Clic droit : rendre",
-                        a.melee?"Armes de mêlée : "+c.melee.size()+" sur "+number("equipement.melee-max",2,1,4)+" (au-delà, la plus ancienne est rendue)"
-                            :"Armes à distance : "+c.ranged.size()+" sur "+number("equipement.distance-max",1,0,2)+", flèches comprises");
-                }else button(slot,"GRAY_STAINED_GLASS_PANE",a.label,false,"À partir du tier "+mace);
+                    button(slot,a.item(tier),a.label+(n>0?" (prise"+(n>1?" ×"+n:"")+")":""),n>0,"Clic gauche : prendre",free?"Clic droit : rendre":"Remplace la plus ancienne",
+                        (a.melee?"Armes de mêlée : "+c.melee.size():"Armes à distance : "+c.ranged.size())+" sur "+c.max(a)+(a.melee?"":", flèches comprises"));
+                }
                 slot++;
             }
-            button(31,"SHIELD","Bouclier"+(c.shield?" (pris)":""),c.shield,"Clic gauche : prendre","Clic droit : rendre");
+            if(free)button(31,"SHIELD","Bouclier"+(c.shield?" (pris)":""),c.shield,"Clic gauche : prendre","Clic droit : rendre","Bouclier simple : pas de parade automatique");
+            else button(31,"GRAY_STAINED_GLASS_PANE","Bouclier",false,c.shield?"Fourni avec le style tank":"Pas de bouclier avec deux armes");
             button(39,"CHEST","Équipement de base",false,"Celui du début de l'event");
             button(41,"BARRIER","Fermer",false);
         }
@@ -490,14 +508,16 @@ final class Village implements Listener {
         }
         int tier=plugin.tier();
         var c=who.choice;
-        if(slot==11)c.light=false;
-        else if(slot==15 && tier>=VillageEquipement.LIGHT_FROM)c.light=true;
-        else if(slot==31)c.shield=e.isLeftClick();
+        if(slot==11)c.change(VillageEquipement.Style.NORMAL);
+        else if(slot==13)c.change(VillageEquipement.Style.TANK);
+        else if(slot==15)c.change(VillageEquipement.Style.AMBIDEXTRE);
+        else if(slot==31){if(c.style!=VillageEquipement.Style.NORMAL)return;c.shield=e.isLeftClick();}
         else if(slot==39)who.choice=base();
         else if(slot>=19 && slot<19+VillageEquipement.Arme.values().length){
             var a=VillageEquipement.Arme.values()[slot-19];
             if(!a.allowed(tier,number("equipement.masse-palier",4,1,5)))return;
-            if(e.isLeftClick())c.take(a,a.melee?number("equipement.melee-max",2,1,4):number("equipement.distance-max",1,0,2));
+            if(c.max(a)==0)return;
+            if(e.isLeftClick())c.take(a);
             else if(!c.giveBack(a))return;
         }else return;
         equip(p,who);

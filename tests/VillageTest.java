@@ -59,29 +59,37 @@ public class VillageTest {
     }
     private static void equipment(){
         for(int t=1;t<=5;t++){
-            for(var light:new boolean[]{false,true})assert VillageEquipement.armor(t,light).size()==4;
+            for(var style:VillageEquipement.Style.values())assert VillageEquipement.armor(t,style).size()==4;
             assert MASSE.allowed(t,4)==(t>=4) && MASSE.allowed(t,5)==(t==5) && EPEE.allowed(t,4);
         }
-        assert VillageEquipement.armor(1,true).get(0).equals("LEATHER_HELMET") && VillageEquipement.armor(3,true).get(0).equals("CHAINMAIL_HELMET");
-        assert VillageEquipement.armor(3,false).get(1).equals("IRON_CHESTPLATE") && VillageEquipement.armor(5,false).get(3).equals("NETHERITE_BOOTS");
+        String[][] worn={{"LEATHER","COPPER","IRON","DIAMOND","DIAMOND"},{"COPPER","IRON","DIAMOND","NETHERITE","NETHERITE"},{"LEATHER","LEATHER","COPPER","CHAINMAIL","CHAINMAIL"}};
+        for(var style:VillageEquipement.Style.values())for(int t=1;t<=5;t++)assert VillageEquipement.armor(t,style).get(1).equals(worn[style.ordinal()][t-1]+"_CHESTPLATE"):style+" "+t;
         assert EPEE.item(1).equals("STONE_SWORD") && LANCE.item(2).equals("COPPER_SPEAR") && HACHE.item(4).equals("DIAMOND_AXE") && ARC.item(5).equals("BOW") && MASSE.item(4).equals("MACE");
         var c=VillageEquipement.Choix.base(List.of("epee","bouclier","inconnu"),2,1);
-        assert c.shield && !c.light && c.melee.equals(List.of(EPEE)) && c.ranged.isEmpty();
+        assert c.shield && c.style==VillageEquipement.Style.NORMAL && c.melee.equals(List.of(EPEE)) && c.ranged.isEmpty();
         assert c.kit(1,4).size()==6 && !c.kit(1,4).containsKey("fleches");
-        c.take(HACHE,2);c.take(EPEE,2);
+        c.take(HACHE);c.take(EPEE);
         assert c.melee.equals(List.of(HACHE,EPEE));
-        c.take(EPEE,2);
+        c.take(EPEE);
         assert c.count(EPEE)==2 && c.giveBack(EPEE) && c.count(EPEE)==1 && !c.giveBack(LANCE);
-        c.take(ARC,1);c.take(ARBALETE,1);
+        c.take(ARC);c.take(ARBALETE);
         assert c.ranged.equals(List.of(ARBALETE)) && c.kit(1,4).get("fleches").equals("ARROW");
         // The mace is dropped from the kit if the tier goes back.
-        c.take(MASSE,2);
+        c.take(MASSE);
         assert c.kit(4,4).containsValue("MACE") && !c.kit(3,4).containsValue("MACE");
         // Each tag of a kit has its own slot.
         var slots=new java.util.HashSet<Integer>();
         for(var tag:c.kit(5,4).keySet())assert slots.add(VillageEquipement.slot(tag)):tag;
-        c.take(EPEE,0);
-        assert c.melee.size()==2;
+        c.change(VillageEquipement.Style.TANK);
+        assert c.melee.equals(List.of(MASSE)) && c.ranged.isEmpty() && c.shield && c.max(ARC)==0 && !c.giveBack(MASSE);
+        c.take(ARC);c.take(LANCE);
+        assert c.melee.equals(List.of(LANCE)) && c.ranged.isEmpty() && c.kit(1,4).get("bouclier").equals("SHIELD") && c.slot("bouclier")==40;
+        c.change(VillageEquipement.Style.AMBIDEXTRE);
+        assert c.melee.equals(List.of(LANCE,LANCE)) && !c.kit(1,4).containsKey("bouclier") && c.slot("melee1")==40 && c.slot("melee0")==0;
+        c.take(HACHE);
+        assert c.melee.equals(List.of(LANCE,HACHE));
+        c.change(VillageEquipement.Style.NORMAL);
+        assert c.slot("melee1")==1 && c.shield && VillageEquipement.Choix.base(List.of("hache","ambidextre"),2,1).melee.equals(List.of(HACHE,HACHE));
     }
     private static final String TABLE="""
         {"version":2,"pieces":[

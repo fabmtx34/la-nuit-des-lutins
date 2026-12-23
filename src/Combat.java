@@ -21,7 +21,7 @@ import org.bukkit.util.Vector;
 
 /**
  * Combat by held equipment: shield in the off hand (tank), sword, axe, spear or mace in the off hand (two weapons),
- * anything else (normal game), and the threat of the elves. Off unless config.yml sets combat.actif.
+ * anything else (normal game), and the threat of the elves. In the village event the chosen style decides instead. Off unless config.yml sets combat.actif.
  * Calculations: CombatRules and CombatThreat.
  */
 final class Combat implements Listener {
@@ -75,7 +75,7 @@ final class Combat implements Listener {
         FileConfiguration c=plugin.getConfig();
         enabled=c.getBoolean("combat.actif",false);
         measure=c.getBoolean("combat.mesure",false);
-        delayTicks=Math.round(Math.max(0,c.getDouble("combat.delai-main-gauche",3))*20);
+        delayTicks=Math.round(Math.max(0,c.getDouble("combat.delai-main-gauche",0))*20);
         shieldDealt=Math.max(0,c.getDouble("combat.bouclier.degats-infliges",.8));
         shieldThreat=Math.max(0,c.getDouble("combat.bouclier.menace",3));
         parry=list(c,"combat.bouclier.parade",new double[]{.10,.15,.20,.25,.30});
@@ -126,13 +126,29 @@ final class Combat implements Listener {
             state.kind=kind;state.item=item.getType();state.since=now();
             if(kind==CombatRules.Hand.WEAPON && delayTicks>0 && fighting(p)){
                 p.setCooldown(item.getType(),(int)delayTicks);
-                if(heavy(p))refuse(p,state);
+                if(plugin.style(p)==null && heavy(p))refuse(p,state);
             }
         }
         return state;
     }
     private boolean active(HandState s,CombatRules.Hand kind){return s.kind==kind && CombatRules.ready(now(),s.since,delayTicks);}
-    private boolean tank(Player p){return fighting(p) && active(hand(p),CombatRules.Hand.SHIELD);}
+    private boolean tank(Player p){
+        var style=plugin.style(p);
+        return fighting(p) && active(hand(p),CombatRules.Hand.SHIELD) && (style==null || style==VillageEquipement.Style.TANK);
+    }
+    /** Two weapons strike all the time in the world of the elves, wave or not. A builder in creative keeps the normal clicks. */
+    private boolean twoWeapons(Player p){
+        if(!enabled || p.getWorld()!=plugin.lutinWorld() || p.isDead() || hand(p).kind!=CombatRules.Hand.WEAPON
+            || p.getGameMode()!=GameMode.SURVIVAL && p.getGameMode()!=GameMode.ADVENTURE)return false;
+        var style=plugin.style(p);
+        if(style==null || style==VillageEquipement.Style.AMBIDEXTRE)return true;
+        var s=hand(p);
+        if(now()-s.lastMessage>=200){
+            s.lastMessage=now();
+            p.sendMessage(Component.text("La main gauche ne frappe qu'avec le style ambidextre (cadeaux de l'atelier).",GRAY));
+        }
+        return false;
+    }
     private static boolean heavy(Player p){
         for(var item:p.getInventory().getArmorContents())
             if(item!=null && CombatRules.heavy(item.getType().name()))return true;
@@ -200,21 +216,23 @@ final class Combat implements Listener {
 
     @EventHandler(priority=EventPriority.HIGH)
     public void offhandClick(PlayerInteractEvent e){
-        if(e.getHand()!=EquipmentSlot.OFF_HAND)return;
         var action=e.getAction();
         if(action!=Action.RIGHT_CLICK_AIR && action!=Action.RIGHT_CLICK_BLOCK)return;
+        // A spear in the main hand would take the click for its charge, and the off hand would never be asked.
+        boolean spear=e.getItem()!=null && e.getItem().getType().name().endsWith("_SPEAR");
+        if(e.getHand()!=EquipmentSlot.OFF_HAND && !spear)return;
         var p=e.getPlayer();
-        if(!fighting(p) || hand(p).kind!=CombatRules.Hand.WEAPON)return;
+        if(!twoWeapons(p))return;
         // The right click strikes: an axe must not strip logs nor scrape copper.
         // Nor must a spear start its charge.
-        if(action==Action.RIGHT_CLICK_BLOCK || e.getItem()!=null && e.getItem().getType().name().endsWith("_SPEAR"))e.setUseItemInHand(Event.Result.DENY);
+        if(action==Action.RIGHT_CLICK_BLOCK || spear)e.setUseItemInHand(Event.Result.DENY);
         strike(p);
     }
     @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
     public void offhandClick(PlayerInteractEntityEvent e){
         if(e.getHand()!=EquipmentSlot.OFF_HAND || plugin.role(e.getRightClicked())==null)return;
         var p=e.getPlayer();
-        if(fighting(p) && hand(p).kind==CombatRules.Hand.WEAPON)strike(p);
+        if(twoWeapons(p))strike(p);
     }
 
     private void strike(Player p){
@@ -222,10 +240,12 @@ final class Combat implements Listener {
         if(!active(s,CombatRules.Hand.WEAPON))return;
         // One click may arrive as two events (the elf and the air).
         if(now()-s.lastSwing<2)return;
-        if(heavy(p)){refuse(p,s);return;}
+        if(plugin.style(p)==null && heavy(p)){refuse(p,s);return;}
         var item=p.getInventory().getItemInOffHand();
         double cooldown=CombatRules.cooldownTicks(4+modifiers(item,Attribute.ATTACK_SPEED,4));
         double charge=CombatRules.charge(now()-s.lastSwing,cooldown);
+        // The button may be held, like a shield: the hand strikes again once it is ready, never with a weak blow.
+        if(charge<1)return;
         s.lastSwing=now();
         s.echoUntil=now()+40;
         p.swingOffHand();
@@ -379,7 +399,7 @@ final class Combat implements Listener {
             var s=hand(p);
             if(!fighting(p)){s.raised=false;continue;}
             boolean raised=p.isSneaking() && p.isHandRaised() && p.getActiveItem().getType()==Material.SHIELD;
-            if(raised && !s.raised && now()>=s.tauntReady && active(s,CombatRules.Hand.SHIELD))taunt(p,s);
+            if(raised && !s.raised && now()>=s.tauntReady && tank(p))taunt(p,s);
             s.raised=raised;
             if(show(p,s,mobs))shown.add(p.getUniqueId());
         }
@@ -403,7 +423,7 @@ final class Combat implements Listener {
             text=(s.kind==CombatRules.Hand.SHIELD?"Bouclier":"Seconde arme")+" : bonus dans "+(wait+19)/20+" s";
             color=BossBar.Color.YELLOW;
             progress=1-(float)wait/delayTicks;
-        }else if(s.kind==CombatRules.Hand.SHIELD){
+        }else if(tank(p)){
             int drawn=0;
             for(var m:mobs)if(m.getTarget()==p)drawn++;
             long rest=Math.max(0,s.tauntReady-now());
