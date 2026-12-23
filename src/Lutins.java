@@ -209,14 +209,13 @@ public final class Lutins extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(village,this);
         Bukkit.getScheduler().runTaskTimer(this,village::tick,1,1);
     }
-    /** Which blocks are lights: the table of the pack. Balls also light their surroundings (src/DecoJeu.java). */
+    /** Which blocks are lights: the table of the pack. Balls also light their surroundings. */
     private VillageLumieres.Table villageLights(){
         var t=DecoTable.commune();
         return new VillageLumieres.Table(){
             @Override public String lit(String state){return t.allumer(state);}
             @Override public String unlit(String state){return t.eteindre(state);}
-            @Override public void glow(org.bukkit.block.Block light){deco.eclairer(light);}
-            @Override public void dark(World where){deco.assombrir(where);}
+            @Override public boolean glows(String state){var e=t.lire(state);return e!=null && e.objet().boule();}
         };
     }
     /** Why the waves cannot start, or null. */
