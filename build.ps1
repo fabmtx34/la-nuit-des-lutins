@@ -19,7 +19,7 @@ if (!(Test-Path "$PaperHome/libraries/io/papermc/paper/paper-api")) {
 }
 $cp=(Get-ChildItem "$PaperHome/libraries" -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
 $out=".build/classes-"+[guid]::NewGuid()
-& (Tool javac) -encoding UTF-8 -proc:none -cp $cp -d $out src/Lutins.java src/WaveClock.java src/Progression.java src/Horde.java src/WaveBudget.java src/RoleStats.java src/Stats.java src/Banc.java src/Rapport.java src/DecoTable.java src/DecoPose.java src/DecoJeu.java src/Village.java src/VillageAffaires.java src/VillageCoffre.java src/VillageHorloge.java src/VillageAbri.java src/VillageSol.java src/VillageEquipement.java src/VillageLumieres.java src/VillageCarnet.java src/VillageDecor.java src/CombatRules.java src/CombatThreat.java src/Combat.java
+& (Tool javac) -encoding UTF-8 -proc:none -cp $cp -d $out src/Lutins.java src/WaveClock.java src/Progression.java src/Horde.java src/WaveBudget.java src/RoleStats.java src/PlayerStats.java src/Stats.java src/Banc.java src/Rapport.java src/DecoTable.java src/DecoPose.java src/DecoJeu.java src/Village.java src/VillageAffaires.java src/VillageCoffre.java src/VillageHorloge.java src/VillageAbri.java src/VillageSol.java src/VillageEquipement.java src/VillageLumieres.java src/VillageCarnet.java src/VillageDecor.java src/CombatRules.java src/CombatThreat.java src/Combat.java
 if($LASTEXITCODE){throw "Compilation du plugin"}
 & (Tool jar) --create --no-manifest --date=2026-06-20T00:00:00Z --file dist/lutins.zip assets pack.mcmeta
 if($LASTEXITCODE){throw "Pack de ressources"}

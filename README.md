@@ -120,7 +120,8 @@ Une cloche, un village, une nuit de défense.
 
 - **Cliquer sur la cloche** réunit les joueurs du monde dans l'atelier. La nuit tombe pendant le compte à rebours, puis les vagues commencent. À la fin, le jour revient.
 - **Les affaires de chacun sont mises de côté** sur le disque avant l'event (inventaire, armure, main gauche, expérience, vie, faim, effets, mode de jeu, position), puis rendues à la fin, au départ du village ou à la connexion suivante. Si la sauvegarde échoue, le joueur garde tout et ne participe pas.
-- **L'atelier est sûr** : les lutins n'y entrent pas et n'y tirent pas. On y réapparaît, et on en ressort automatiquement pendant une vague.
+- **L'atelier est sûr** : les lutins n'y entrent pas et n'y tirent pas. On en ressort automatiquement pendant une vague.
+- **Mourir met à terre** pendant 10 s (`village.a-terre`) : on attend dans l'atelier, puis on revient devant la porte. Si tout le monde est à terre en même temps, la vague est perdue et recommence. Seul, on se relève une fois par vague. Il n'y a pas de chrono ; les derniers lutins finissent par briller à travers les murs, et une limite de sécurité (`village.limite-vague`, 300 s) rappelle ceux qui restent introuvables.
 - **Les cadeaux de l'atelier** ouvrent le choix de l'équipement, avant la nuit et entre les vagues. Les armes suivent les tiers : pierre, cuivre, fer, diamant, netherite. Chacun choisit un style :
   - **Normal** : équipement libre (armes, arc ou arbalète, bouclier simple). Armure du tier, jusqu'au diamant.
   - **Tank** : une arme et un bouclier, parade automatique, attire les lutins. Un niveau d'armure de plus, le seul en netherite.
@@ -148,7 +149,7 @@ Les lutins visent le joueur qui a la plus grande menace. Les réglages sont dans
 
 ## Statistiques et banc d'essai
 
-Le plugin enregistre dans `plugins/Lutins/combats/` : `combats.csv` (un combat par ligne : résultat, durée, dégâts, morts, profil et empreinte des réglages utilisés) et `lutins.csv` (une ligne par type de lutin et par vague : dégâts, coups bloqués, temps de vie, dégâts reçus).
+Le plugin enregistre dans `plugins/Lutins/combats/` : `combats.csv` (un combat par ligne : résultat, durée, dégâts, morts, profil et empreinte des réglages utilisés) `joueurs.csv` (une ligne par joueur et par vague : style, dégâts infligés et reçus, lutins tués, coups bloqués, morts) et `lutins.csv` (une ligne par type de lutin et par vague : dégâts, coups bloqués, temps de vie, dégâts reçus).
 
 Le banc d'essai fait combattre les vrais lutins contre des bots scriptés, sans joueur connecté, dans un monde plat séparé `banc-essai`. Il ne touche ni à la progression ni aux statistiques.
 

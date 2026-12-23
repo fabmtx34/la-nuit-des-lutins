@@ -179,7 +179,7 @@ final class Combat implements Listener {
         e.setCancelled(true);
         // A parried assassin has still struck: it must show itself.
         plugin.assassinAttack(e);
-        plugin.parried(role,e.getDamage());
+        plugin.parried(role,p,e.getDamage());
         if(plugin.waveMembers().contains(attacker.getUniqueId()))threat.add(attacker.getUniqueId(),p.getUniqueId(),parryPoints);
         var at=p.getEyeLocation().add(look.multiply(.7));
         p.getWorld().playSound(p.getLocation(),Sound.ITEM_SHIELD_BLOCK,1f,1.3f);

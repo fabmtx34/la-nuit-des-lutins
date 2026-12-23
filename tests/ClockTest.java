@@ -40,6 +40,12 @@ public class ClockTest {
         timer.enabled=false;
         assert timer.countdown(true,false).length()==23;
         assert timer.countdown(true,false).trim().equals("VAGUES EN PAUSE");
+        var village=new WaveClock(3,120,90,true);
+        village.limit=300;
+        village.begin();
+        for(int i=0;i<299;i++)assert village.second(true,true)==NONE;
+        assert village.countdown(true,false).equals("DEFENDEZ LE VILLAGE    ") && village.countdown(true,true).length()<=8;
+        assert village.second(true,true)==RETREAT && village.remaining()==120;
         System.out.println("OK: cooldown, combat, retreat, empty, pause, live settings");
     }
 }

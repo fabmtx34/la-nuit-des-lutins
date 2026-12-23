@@ -208,6 +208,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         village=new Village(this,world,villageBelongings,villageLights());
         Bukkit.getPluginManager().registerEvents(village,this);
         Bukkit.getScheduler().runTaskTimer(this,village::tick,1,1);
+        clock.limit=village.waveLimit();
     }
     /** Which blocks are lights: the table of the pack. Balls also light their surroundings. */
     private VillageLumieres.Table villageLights(){
@@ -226,6 +227,14 @@ public final class Lutins extends JavaPlugin implements Listener {
     int tier(){return progression.tier();}
     boolean waveRunning(){return clock.active();}
     void startFirstWave(){startWave(null);}
+    /** Village event: every defender is down at the same time. False: the last elf fell too, the wave is won. */
+    boolean allDown(){
+        if(!clock.active() || members.isEmpty() && pending.isEmpty())return false;
+        report("ratée, tous à terre avec "+members.size()+" survivant(s)");
+        retreat();
+        announce("Tout le monde est à terre : vague perdue. "+progression.label()+" recommence dans "+clock.rest+" s.");
+        return true;
+    }
     void stopWave(){
         if(clock.active())report("interrompue par la fin de l'event avec "+members.size()+" survivant(s)");
         retreat();
@@ -496,7 +505,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         clock.rest=Math.clamp(getConfig().getInt("intervalle",120),15,900);
         clock.duration=Math.clamp(getConfig().getInt("duree-max",90),30,300);
         applyProgression();
-        if(village!=null)village.reload();
+        if(village!=null){village.reload();clock.limit=village.waveLimit();}
         combat.reload();
         getLogger().info("Réglages rechargés.");
     }
@@ -616,7 +625,10 @@ public final class Lutins extends JavaPlugin implements Listener {
         }
         change(r,"morts");
         endLife(e.getEntity().getUniqueId(),r,true);
-        if(members.remove(e.getEntity().getUniqueId())){waveKilled++;waveDead.merge(r,1,Integer::sum);}
+        if(members.remove(e.getEntity().getUniqueId())){
+            waveKilled++;waveDead.merge(r,1,Integer::sum);
+            if(e.getEntity().getKiller() instanceof Player killer)playerStats.killed(killer.getUniqueId());
+        }
         forget(e.getEntity());
         if(e.getEntity().getUniqueId().equals(boss)){
             clearBoss();
@@ -683,19 +695,22 @@ public final class Lutins extends JavaPlugin implements Listener {
         double d=e.getFinalDamage();
         if(e.getEntity() instanceof Player pl && source(e.getDamager()) instanceof Role r){
             waveDamageTaken+=d;
-            roleStats.hit(r.id,e.getDamage(),d,pl.isBlocking()&&d<=0.05);
+            boolean blocked=pl.isBlocking()&&d<=0.05;
+            roleStats.hit(r.id,e.getDamage(),d,blocked);
+            playerStats.taken(pl.getUniqueId(),Math.min(d,pl.getHealth()+pl.getAbsorptionAmount()),blocked);
         }else if(members.contains(e.getEntity().getUniqueId())){
             Entity who=e.getDamager() instanceof Projectile pr && pr.getShooter() instanceof Entity sh?sh:e.getDamager();
-            if(who instanceof Player){
+            if(who instanceof Player hitter){
                 double dealt=Math.min(d,e.getEntity() instanceof LivingEntity l?l.getHealth():d);
                 waveDamageDealt+=dealt;
+                playerStats.dealt(hitter.getUniqueId(),dealt);
                 var role=memberRole.get(e.getEntity().getUniqueId());
                 if(role!=null)roleStats.taken(role.id,dealt);
             }
         }
     }
     @EventHandler public void playerDeath(PlayerDeathEvent e){
-        if(clock.active())wavePlayerDeaths++;
+        if(clock.active()){wavePlayerDeaths++;playerStats.died(e.getEntity().getUniqueId());}
         if(e.getEntity().getLastDamageCause() instanceof EntityDamageByEntityEvent d && source(d.getDamager()) instanceof Role r)
             e.deathMessage(Component.text(e.getEntity().getName()+" a été tué par "+killer(r),RED));
     }
@@ -1285,6 +1300,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     private double waveDamageTaken,waveDamageDealt;
     /** Per-type measures of the wave (combats/lutins.csv) and the moment each wave elf appeared. */
     private final RoleStats roleStats=new RoleStats();
+    private final PlayerStats playerStats=new PlayerStats();
     private final Map<UUID,Long> bornAt=new HashMap<>();
     private void endLife(UUID id,Role r,boolean died){
         Long born=bornAt.remove(id);
@@ -1315,7 +1331,17 @@ public final class Lutins extends JavaPlugin implements Listener {
     /** Style chosen for the village event, null outside it: the held equipment decides alone. */
     VillageEquipement.Style style(Player p){return village==null?null:village.style(p);}
     /** A parried blow counts as a blocked blow in the measures of the wave. */
-    void parried(Role r,double damage){roleStats.hit(r.id,damage,0,true);}
+    void parried(Role r,Player p,double damage){
+        roleStats.hit(r.id,damage,0,true);
+        if(clock.active())playerStats.taken(p.getUniqueId(),0,true);
+    }
+    /** Everyone taking part in the wave gets a line, with the style held at that moment. */
+    private void countPlayers(){
+        for(var p:world.getPlayers())if(eligible(p) || village!=null && village.fights(p)){
+            var style=style(p);
+            playerStats.present(p.getUniqueId(),p.getName(),style==null?"":style.name().toLowerCase(Locale.ROOT));
+        }
+    }
     private void announce(String message){
         for(var p:world.getPlayers())p.sendMessage(Component.text(message,GOLD));
     }
@@ -1332,6 +1358,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         boolean targets=canSpawn() && world.getPlayers().stream().anyMatch(this::eligible);
         if(clock.enabled && clock.active()){
             combatSecond++;
+            countPlayers();
+            if(clock.limit>0 && pending.isEmpty() && members.size()<=3 && combatSecond-lastGroup>=30)
+                for(var id:members)if(Bukkit.getEntity(id) instanceof Mob m && !m.isGlowing())m.setGlowing(true);
             waveMaxAlive=Math.max(waveMaxAlive,members.size());
             if(Horde.reinforce(load(),pending.size(),waveCap,combatSecond,lastGroup))reinforce();
         }
@@ -1414,6 +1443,14 @@ public final class Lutins extends JavaPlugin implements Listener {
                 java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
             // Survivors: their life lasted until now. Then one line per elf type for the stats page.
             for(var id:List.copyOf(bornAt.keySet())){var role=memberRole.get(id);if(role!=null)endLife(id,role,false);else bornAt.remove(id);}
+            countPlayers();
+            var perPlayer=playerStats.rows(now,profile,wavePlayers,progression.tier(),progression.wave(),result,seconds,fingerprint());
+            if(!perPlayer.isEmpty()&&!result.equals("sans_combat")){
+                var players=new File(dir,"joueurs.csv");
+                boolean freshPlayers=!players.exists();
+                java.nio.file.Files.writeString(players.toPath(),(freshPlayers?PlayerStats.HEADER+"\n":"")+String.join("\n",perPlayer)+"\n",java.nio.charset.StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
+            }
             var stats=roleStats.rows(now,profile,wavePlayers,progression.tier(),progression.wave(),fingerprint());
             if(!stats.isEmpty()&&!result.equals("sans_combat")){
                 var perElf=new File(dir,"lutins.csv");
@@ -1511,7 +1548,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(groups.size()>=size)break;
         }
         var centers=new HashMap<UUID,Location>();
-        memberRole.clear();waveDead.clear();pending.clear();roleStats.reset();bornAt.clear();
+        memberRole.clear();waveDead.clear();pending.clear();roleStats.reset();playerStats.reset();bornAt.clear();
         combatSecond=0;lastGroup=0;
         for(var id:composition)pending.add(Role.of(id));
         // The boss comes first, in the first group, its escort gathers around it.
@@ -1560,6 +1597,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     /** Next group of the wave, around a random fighter, up to the simultaneous cap. */
     private void reinforce(){
         var targets=new ArrayList<>(world.getPlayers().stream().filter(this::eligible).toList());
+        // Not around someone waiting in the workshop.
+        if(village!=null)targets.removeIf(village::down);
         if(targets.isEmpty())return;
         Collections.shuffle(targets);
         Location center=null;

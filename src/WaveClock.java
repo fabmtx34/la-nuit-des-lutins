@@ -7,6 +7,8 @@ final class WaveClock {
     boolean enabled;
     /** Distinguishes a stop (elves recalled) from a pause (elves frozen) when disabled. */
     boolean stopped;
+    /** Village event: long safety limit used instead of the duration, never shown to the players. 0: none. */
+    int limit;
     private boolean active;
     private int elapsed;
 
@@ -18,15 +20,17 @@ final class WaveClock {
     }
 
     boolean active(){return active;}
-    int remaining(){return Math.max(0,(active?duration:rest)-elapsed);}
+    int remaining(){return Math.max(0,(active?length():rest)-elapsed);}
+    private int length(){return limit>0?limit:duration;}
     String countdown(boolean hasTargets,boolean compact){
         int seconds=remaining();
         if(compact){
             if(!enabled)return stopped?"STOP":"PAUSE";
-            if(active)return "RETRAIT";
+            if(active)return limit>0?"COMBAT":"RETRAIT";
             return hasTargets?"T "+seconds+" S":"ATTENTE";
         }
         if(!enabled)return String.format(java.util.Locale.ROOT,"%-23s",stopped?"VAGUES ARRETEES":"VAGUES EN PAUSE");
+        if(active && limit>0)return String.format(java.util.Locale.ROOT,"%-23s","DEFENDEZ LE VILLAGE");
         String label=active?"RETRAIT DANS":hasTargets?"PROCHAINE VAGUE":"ATTENTE SURVIE";
         return String.format(java.util.Locale.ROOT,"%-18s%02d:%02d",label,seconds/60,seconds%60);
     }
@@ -36,7 +40,7 @@ final class WaveClock {
         if(!enabled)return Event.NONE;
         if(active){
             if(!survivors){finish();return Event.END;}
-            if(++elapsed>=duration){finish();return Event.RETREAT;}
+            if(++elapsed>=length()){finish();return Event.RETREAT;}
         }else if(hasTargets && ++elapsed>=rest){
             elapsed=0;
             return Event.START;

@@ -55,6 +55,10 @@ final class Village implements Listener {
     private final Set<UUID> lying=new HashSet<>();
     private final BossBar nightBar=BossBar.bossBar(Component.empty(),1,BossBar.Color.PURPLE,BossBar.Overlay.PROGRESS);
     private int ticks,alone;
+    /** Players down in the current wave: tick at which they stand up again. Kept if they leave and come back. */
+    private final Map<UUID,Integer> down=new HashMap<>();
+    /** Times each player went down in the current wave. */
+    private final Map<UUID,Integer> falls=new HashMap<>();
     private boolean firstWave,waveBefore;
     private long hourBefore;
     private VillageAbri.Zone zone,bell;
@@ -138,6 +142,11 @@ final class Village implements Listener {
         var who=participants.get(p.getUniqueId());
         return who==null?null:who.choice.style;
     }
+    /** Down: waiting in the workshop after a death during a wave. */
+    boolean down(Player p){return down.containsKey(p.getUniqueId());}
+    /** Seconds after which a wave with a stuck elf is called back. Losing depends on the players, not on this. */
+    int waveLimit(){return downSeconds()==0?0:number("limite-vague",300,60,1800);}
+    private int downSeconds(){return number("a-terre",10,0,60);}
     boolean showsPanel(){return clock.phase()==VillageHorloge.Phase.VAGUES;}
     /** Players counted in the waves. Those in the workshop count: the rest time goes on while they choose. */
     boolean fights(Player p){return clock.phase()==VillageHorloge.Phase.VAGUES && participants.containsKey(p.getUniqueId());}
@@ -145,7 +154,7 @@ final class Village implements Listener {
     boolean sheltered(Player p){
         if(p.getWorld()!=world)return false;
         var who=participants.get(p.getUniqueId());
-        return who==null || clock.phase()!=VillageHorloge.Phase.VAGUES || inWorkshop(p.getLocation()) || Bukkit.getCurrentTick()<who.safeUntil;
+        return who==null || clock.phase()!=VillageHorloge.Phase.VAGUES || inWorkshop(p.getLocation()) || down(p) || Bukkit.getCurrentTick()<who.safeUntil;
     }
     /** In the village the elves break blocks through smash only: nothing falls, everything comes back. */
     boolean guards(Block b){return b.getWorld()==world;}
@@ -291,7 +300,7 @@ final class Village implements Listener {
             if(p!=null)leave(p,true);else participants.remove(id);
         }
         for(var id:lying)if(Bukkit.getEntity(id) instanceof Item item)item.setUnlimitedLifetime(false);
-        lying.clear();
+        lying.clear();down.clear();falls.clear();
         decor.repair(exit);
         plugin.getLogger().info("Event du village terminé : "+reason);
     }
@@ -325,7 +334,7 @@ final class Village implements Listener {
             }
         if(clock.phase()==VillageHorloge.Phase.VAGUES){
             waves();
-            if(ticks%5==0){guard();shelters();}
+            if(ticks%5==0){guard();fallen();shelters();}
         }
         if(clock.running() && ticks%20==0)crowd();
         lights.tick(number("lumieres-par-tick",64,1,4096));
@@ -367,13 +376,61 @@ final class Village implements Listener {
         }
         return exit.clone();
     }
+    /** Those who are down wait in the workshop, then go back to the fight. Everyone down at once: the wave is lost. */
+    private void fallen(){
+        if(!plugin.waveRunning()){
+            if(!down.isEmpty())for(var id:List.copyOf(down.keySet()))standUp(id);
+            falls.clear();
+            return;
+        }
+        if(everyoneDown() && plugin.allDown()){
+            for(var id:participants.keySet())if(Bukkit.getPlayer(id) instanceof Player p)
+                p.showTitle(Title.title(Component.text("Vague perdue",RED),Component.text("Tout le monde était à terre",GOLD)));
+            for(var id:List.copyOf(down.keySet()))standUp(id);
+            falls.clear();
+            return;
+        }
+        int now=Bukkit.getCurrentTick();
+        for(var id:List.copyOf(down.keySet())){
+            var p=Bukkit.getPlayer(id);
+            var who=participants.get(id);
+            if(p==null || who==null || p.isDead())continue;
+            int left=down.get(id)-now;
+            if(left>0){
+                if(!inWorkshop(p.getLocation())){p.leaveVehicle();p.teleport(arrival);}
+                if(who.bar==null){who.bar=BossBar.bossBar(Component.empty(),1,BossBar.Color.RED,BossBar.Overlay.PROGRESS);p.showBossBar(who.bar);}
+                who.bar.color(BossBar.Color.RED);
+                who.bar.name(Component.text("À terre : retour au combat dans "+(left+19)/20+" s",RED));
+                who.bar.progress(Math.clamp(left/(float)Math.max(1,20*downSeconds()),0f,1f));
+                continue;
+            }
+            standUp(id);
+            who.shelter.reset();who.shelter.firstExit();
+            who.safeUntil=now+20*number("atelier.protection-sortie",3,0,30);
+            p.leaveVehicle();
+            p.teleport(exit);
+            p.playSound(exit,Sound.BLOCK_WOODEN_DOOR_OPEN,1,.8f);
+            p.sendMessage(Component.text("Te revoilà debout : au combat !",GREEN));
+        }
+    }
+    private void standUp(UUID id){
+        down.remove(id);
+        var who=participants.get(id);
+        if(who!=null && who.bar!=null){if(Bukkit.getPlayer(id) instanceof Player p)p.hideBossBar(who.bar);who.bar=null;}
+    }
+    /** Alone, the first fall of a wave is forgiven: nobody else can hold on meanwhile. */
+    private boolean everyoneDown(){
+        if(participants.isEmpty())return false;
+        for(var id:participants.keySet())if(!down.containsKey(id))return false;
+        return participants.size()>1 || falls.getOrDefault(participants.keySet().iterator().next(),0)>1;
+    }
     /** Time spent in the workshop during a wave. */
     private void shelters(){
         int protection=number("atelier.protection",5,0,120),delay=number("atelier.delai",15,0,600);
         for(var entry:participants.entrySet()){
             var p=Bukkit.getPlayer(entry.getKey());
             var who=entry.getValue();
-            if(p==null || p.isDead())continue;
+            if(p==null || p.isDead() || down(p))continue;
             var state=who.shelter.advance(plugin.waveRunning(),inWorkshop(p.getLocation()),5,protection,delay);
             if(state==VillageAbri.State.LIBRE || state==VillageAbri.State.SORTIR){
                 if(who.bar!=null){p.hideBossBar(who.bar);who.bar=null;}
@@ -596,6 +653,14 @@ final class Village implements Listener {
         var places=new HashMap<String,Integer>();
         for(int i=0;i<p.getInventory().getSize();i++){String tag=belongings.tag(p.getInventory().getItem(i));if(tag!=null)places.putIfAbsent(tag,i);}
         participants.get(p.getUniqueId()).places=places;
+        if(plugin.waveRunning() && downSeconds()>0 && !down(p)){
+            down.put(p.getUniqueId(),Bukkit.getCurrentTick()+20*downSeconds());
+            falls.merge(p.getUniqueId(),1,Integer::sum);
+            boolean alone=participants.size()==1;
+            if(alone && falls.get(p.getUniqueId())==1)p.sendMessage(Component.text("Tu es seul : tu te relèves une fois par vague. À la prochaine chute, elle est perdue.",GOLD));
+            for(var id:participants.keySet())if(!down.containsKey(id) && Bukkit.getPlayer(id) instanceof Player other)
+                other.sendMessage(Component.text(p.getName()+" est à terre : tiens bon "+downSeconds()+" s !",GOLD));
+        }
         // Nothing falls. An item without a mark (given by an administrator) stays with the player.
         if(!e.getKeepInventory())for(var stack:e.getDrops())if(!belongings.marked(stack))e.getItemsToKeep().add(stack);
         e.getDrops().clear();
@@ -666,7 +731,7 @@ final class Village implements Listener {
 
     // ---- Workshop ------------------------------------------------------------------------------
     private static Entity author(Entity e){return e instanceof Projectile p && p.getShooter() instanceof Entity s?s:e;}
-    private boolean firing(Player p){return in(p) && plugin.waveRunning() && inWorkshop(p.getLocation());}
+    private boolean firing(Player p){return in(p) && plugin.waveRunning() && (inWorkshop(p.getLocation()) || down(p));}
     @EventHandler(ignoreCancelled=true,priority=EventPriority.LOW)
     public void harm(EntityDamageEvent e){
         if(e.getEntity().getWorld()!=world)return;
