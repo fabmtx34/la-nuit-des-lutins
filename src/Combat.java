@@ -20,7 +20,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
 /**
- * Combat by held equipment: shield in the off hand (tank), sword or axe in the off hand (two weapons),
+ * Combat by held equipment: shield in the off hand (tank), sword, axe, spear or mace in the off hand (two weapons),
  * anything else (normal game), and the threat of the elves. Off unless config.yml sets combat.actif.
  * Calculations: CombatRules and CombatThreat.
  */
@@ -206,7 +206,8 @@ final class Combat implements Listener {
         var p=e.getPlayer();
         if(!fighting(p) || hand(p).kind!=CombatRules.Hand.WEAPON)return;
         // The right click strikes: an axe must not strip logs nor scrape copper.
-        if(action==Action.RIGHT_CLICK_BLOCK)e.setUseItemInHand(Event.Result.DENY);
+        // Nor must a spear start its charge.
+        if(action==Action.RIGHT_CLICK_BLOCK || e.getItem()!=null && e.getItem().getType().name().endsWith("_SPEAR"))e.setUseItemInHand(Event.Result.DENY);
         strike(p);
     }
     @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)

@@ -1248,7 +1248,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     private Location spawnNear(Player p,Role role,Location leader,boolean auto){
         var rng=ThreadLocalRandom.current();
-        for(int i=0;i<12;i++){
+        // In the village many places are refused (roofs): more tries.
+        for(int i=0;i<(village==null?12:40);i++){
             double angle=rng.nextDouble()*2*Math.PI;
             int distance=rng.nextInt(24,36);
             int x=p.getLocation().getBlockX()+(int)Math.round(Math.cos(angle)*distance);

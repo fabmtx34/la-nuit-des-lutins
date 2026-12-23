@@ -5,7 +5,8 @@ public class CombatRulesTest {
     public static void main(String[] args){
         assert hand("SHIELD")==Hand.SHIELD;
         assert hand("IRON_SWORD")==Hand.WEAPON && hand("STONE_AXE")==Hand.WEAPON && hand("COPPER_SWORD")==Hand.WEAPON;
-        for(String s:new String[]{"IRON_PICKAXE","IRON_SHOVEL","BOW","MACE","IRON_SPEAR","TRIDENT","AIR",null})
+        assert hand("STONE_SPEAR")==Hand.WEAPON && hand("MACE")==Hand.WEAPON;
+        for(String s:new String[]{"IRON_PICKAXE","IRON_SHOVEL","BOW","TRIDENT","AIR",null})
             assert hand(s)==Hand.OTHER:s;
 
         for(String s:new String[]{"IRON_HELMET","DIAMOND_CHESTPLATE","NETHERITE_LEGGINGS","IRON_BOOTS"})assert heavy(s):s;

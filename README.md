@@ -126,7 +126,7 @@ Une cloche, un village, une nuit de défense.
 - **Les lumières du pack** posées dans le village s'allument pendant le compte à rebours et s'éteignent à la fin. Elles sont trouvées toutes seules. Les vrais pièges à fil restent utilisables.
 
 Mise en place : `/lutins village point <arrivee|sortie|atelier1|atelier2|cloche1|cloche2|cadeau>`, puis `/lutins village etat`.
-Pour sortir : `/hub`, ou cliquer de nouveau sur la cloche. Le message propose de quitter seul, ou d'arrêter l'event pour tous (administrateurs, ou joueur seul).
+Pour sortir : `/hub` fait quitter seul. Cliquer de nouveau sur la cloche arrête l'event pour tous : le jour revient et chacun se retrouve dans l'atelier avec ses affaires.
 
 Autres commandes : `/lutins village lancer`, `/lutins village arreter`.
 
@@ -138,7 +138,7 @@ Autres commandes : `/lutins village lancer`, `/lutins village arreter`.
 
 L'objet en main gauche décide de la façon de jouer, après 3 secondes :
 - **Bouclier** : parade automatique (10 à 30 % selon le palier), menace triplée, dégâts infligés réduits de 20 %. S'accroupir en levant le bouclier provoque les lutins proches.
-- **Épée ou hache** : clic droit pour frapper de la main gauche, sans recul. Impossible avec une armure en fer, diamant ou netherite.
+- **Épée, hache, lance ou masse** : clic droit pour frapper de la main gauche, sans recul. Impossible avec une armure en fer, diamant ou netherite.
 - **Autre chose** : jeu normal.
 
 Les lutins visent le joueur qui a la plus grande menace. Les réglages sont dans la section `combat` de `config.yml`.

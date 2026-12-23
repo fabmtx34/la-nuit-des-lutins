@@ -4,7 +4,7 @@ package noel;
 final class CombatRules {
     private CombatRules(){}
 
-    /** What the off hand holds: a shield (tank), a sword or an axe (two weapons), anything else (normal game). */
+    /** What the off hand holds: a shield (tank), a melee weapon (two weapons), anything else (normal game). */
     enum Hand { SHIELD, WEAPON, OTHER }
 
     /** Material name of the off hand item, "AIR" or null when empty. */
@@ -12,7 +12,7 @@ final class CombatRules {
         if(material==null)return Hand.OTHER;
         if(material.equals("SHIELD"))return Hand.SHIELD;
         // "_AXE" does not match the pickaxes.
-        if(material.endsWith("_SWORD") || material.endsWith("_AXE"))return Hand.WEAPON;
+        if(material.endsWith("_SWORD") || material.endsWith("_AXE") || material.endsWith("_SPEAR") || material.equals("MACE"))return Hand.WEAPON;
         return Hand.OTHER;
     }
 

@@ -31,6 +31,8 @@ final class Village implements Listener {
     /** A player taking part: belongings put aside, equipment of the event. */
     private static final class Participant {
         VillageEquipement.Choix choice;
+        /** Slots of the kit at the last death, to give each item back where it was. */
+        Map<String,Integer> places=Map.of();
         final VillageAbri shelter=new VillageAbri();
         BossBar bar;
         /** Server tick until which nothing hurts this player outside. */
@@ -40,6 +42,10 @@ final class Village implements Listener {
     private final World world;
     final VillageAffaires belongings;
     private final VillageHorloge clock=new VillageHorloge();
+    /** Server tick of the click that started the event. */
+    private int rungAt;
+    /** Whole village, for the lights and the ground. */
+    private VillageAbri.Zone area;
     private final VillageLumieres lights;
     private final VillageDecor decor;
     private final Map<UUID,Participant> participants=new HashMap<>();
@@ -108,7 +114,7 @@ final class Village implements Listener {
         var stalls=new ArrayList<VillageAbri.Zone>();
         for(var line:plugin.getConfig().getStringList("village.etals"))if(area(line) instanceof VillageAbri.Zone stall)stalls.add(stall);
         decor.stalls(stalls);
-        var area=box("zone");
+        area=box("zone");ground=null;
         if(area==null && arrival!=null)area=VillageAbri.Zone.of(arrival.getX()-96,world.getMinHeight(),arrival.getZ()-96,arrival.getX()+96,world.getMaxHeight(),arrival.getZ()+96);
         lights.find(area,bell==null?arrival:new Location(world,bell.x1(),bell.y1(),bell.z1()));
         belongings.purge(number("copies-jours",30,1,3650));
@@ -141,7 +147,33 @@ final class Village implements Listener {
     /** Never broken, whatever the settings. */
     private boolean kept(Block b){return inWorkshop(b.getLocation()) || isBell(b) || isGift(b) || giftBlock(b.getType()) || b.getType()==Material.LIGHT || lights.looksLike(b);}
     /** No elf appears in the workshop or against its walls. */
-    boolean noSpawn(Location at){return zone!=null && at.getWorld()==world && zone.contains(at.getX(),at.getY(),at.getZ(),2);}
+    boolean noSpawn(Location at){
+        if(at.getWorld()!=world)return false;
+        return zone!=null && zone.contains(at.getX(),at.getY(),at.getZ(),2) || !onGround(at);
+    }
+    /** Ground reached on foot from the exit of the workshop, read again every ten seconds at most. */
+    private VillageSol ground;
+    private int groundTick;
+    private boolean onGround(Location at){
+        if(exit==null || area==null)return true;
+        int now=Bukkit.getCurrentTick();
+        if(ground==null || now-groundTick>=200){
+            groundTick=now;
+            ground=VillageSol.from(exit.getBlockX(),exit.getBlockY(),exit.getBlockZ(),
+                (int)area.x1(),(int)area.z1(),(int)area.x2(),(int)area.z2(),this::stands);
+        }
+        // The exit is closed in: no way to tell the ground from the roofs.
+        return ground.size()<400 || ground.has(at.getBlockX(),at.getBlockY(),at.getBlockZ());
+    }
+    private boolean stands(int x,int y,int z){
+        if(!world.isChunkLoaded(x>>4,z>>4))return false;
+        var feet=world.getBlockAt(x,y,z);
+        var below=feet.getRelative(0,-1,0);
+        var m=below.getType();
+        return m.isSolid() && !Tag.FENCES.isTagged(m) && !Tag.WALLS.isTagged(m) && !Tag.FENCE_GATES.isTagged(m) && !Tag.LEAVES.isTagged(m)
+            && !feet.isLiquid() && free(feet) && free(feet.getRelative(0,1,0));
+    }
+    private static boolean free(Block b){return b.isPassable() || b.getType()==Material.SNOW || Tag.WOOL_CARPETS.isTagged(b.getType());}
     /** A wave has been won. The last boss, or each boss if asked, ends the event. */
     void won(boolean boss,boolean last){
         if(last){
@@ -153,7 +185,8 @@ final class Village implements Listener {
     // ---- Course of the event -----------------------------------------------------------------
     private void ring(Player p){
         if(clock.phase()!=VillageHorloge.Phase.JOUR){
-            if(clock.running())offerExit(p,"L'event est en cours.");
+            // A second click stops everything. Not right away: a double click must not end the event it has just started.
+            if(clock.running() && Bukkit.getCurrentTick()-rungAt>=60)stopFromBell(p);
             return;
         }
         String missing=problem();
@@ -163,29 +196,33 @@ final class Village implements Listener {
         start();
         if(!clock.running())p.sendMessage(Component.text("Personne ne peut participer : l'event ne démarre pas.",RED));
     }
-    /** The ways out, to click in the chat: leave alone, or stop for everyone (administrators, or the only participant). */
+    /** Anyone may stop the event with the bell: it is day again and everybody is back in the workshop. */
+    private void stopFromBell(Player p){
+        var present=new ArrayList<Player>();
+        for(var id:participants.keySet())if(Bukkit.getPlayer(id) instanceof Player one)present.add(one);
+        finish("L'event est arrêté par "+p.getName()+".",2);
+        for(var one:present)if(one.isOnline() && !one.isDead() && one.getWorld()==world)one.teleport(arrival);
+    }
+    /** The ways out: leave alone from the chat, or stop for everyone with the bell. */
     private void offerExit(Player p,String title){
         p.sendMessage(Component.text(title,GOLD));
         p.sendMessage(Component.text("  [Quitter l'event]",GREEN).clickEvent(ClickEvent.runCommand("/hub"))
             .append(Component.text(" retour au hub avec tes affaires (ou /hub)",GRAY)));
-        if(mayStop(p))p.sendMessage(Component.text("  [Arrêter l'event]",RED).clickEvent(ClickEvent.callback(who->{
-                if(who instanceof Player one && clock.running() && mayStop(one))finish("L'event est arrêté par "+one.getName()+".");
-            })).append(Component.text(" pour tout le monde, le jour revient",GRAY)));
+        p.sendMessage(Component.text("  Pour arrêter l'event pour tout le monde : clique de nouveau sur la cloche.",GRAY));
     }
-    private boolean mayStop(Player p){return plugin.admin(p) || participants.size()==1 && participants.containsKey(p.getUniqueId());}
     private void start(){
         int entered=0;
         for(var player:world.getPlayers())if(enter(player))entered++;
         if(entered==0)return;
         int seconds=number("compte-a-rebours",45,5,600);
-        clock.ring(seconds);
+        clock.ring(seconds);rungAt=Bukkit.getCurrentTick();
         firstWave=true;waveBefore=false;alone=0;
         hourBefore=world.getTime();
         lights.turn(true,seconds*20);
         for(var item:world.getEntitiesByClass(Item.class))if(!item.isUnlimitedLifetime()){item.setUnlimitedLifetime(true);lying.add(item.getUniqueId());}
         world.playSound(arrival,Sound.BLOCK_BELL_USE,2,.7f);
         say(Component.text("La cloche a sonné ! La nuit tombe... Choisissez votre équipement dans les cadeaux de l'atelier.",GOLD));
-        for(var id:participants.keySet())if(Bukkit.getPlayer(id) instanceof Player p)offerExit(p,"Pour sortir (ou clique de nouveau sur la cloche) :");
+        for(var id:participants.keySet())if(Bukkit.getPlayer(id) instanceof Player p)offerExit(p,"Pour sortir :");
         showNight();
         plugin.getLogger().info("Event du village : départ avec "+entered+" joueur(s), vagues dans "+seconds+" s");
     }
@@ -234,11 +271,12 @@ final class Village implements Listener {
         if(p.getOpenInventory().getTopInventory().getHolder() instanceof GiftMenu)p.closeInventory();
         if(!p.isDead())belongings.giveBack(p,travel);
     }
-    void finish(String reason){
+    void finish(String reason){finish(reason,number("retour-jour",10,1,600));}
+    private void finish(String reason,int dawn){
         if(!clock.running())return;
         plugin.stopWave();
         hourBefore=world.getTime();
-        clock.finish(number("retour-jour",10,1,600));
+        clock.finish(dawn);
         lights.turn(false,0);
         say(Component.text(reason+" Le jour se lève.",GOLD));
         for(var id:List.copyOf(participants.keySet())){
@@ -360,6 +398,8 @@ final class Village implements Listener {
         var inventory=p.getInventory();
         var before=new HashMap<String,Integer>();
         for(int i=0;i<inventory.getSize();i++){String tag=belongings.tag(inventory.getItem(i));if(tag!=null)before.putIfAbsent(tag,i);}
+        if(before.isEmpty())before.putAll(who.places);
+        who.places=Map.of();
         belongings.clean(p);
         who.choice.kit(plugin.tier(),number("equipement.masse-palier",4,1,5)).forEach((tag,name)->{
             var type=Material.matchMaterial(name);
@@ -423,7 +463,7 @@ final class Village implements Listener {
                 slot++;
             }
             button(31,"SHIELD","Bouclier"+(c.shield?" (pris)":""),c.shield,"Clic gauche : prendre","Clic droit : rendre");
-            button(39,"CHEST","Équipement de base",false,"Celui que tu retrouves après une mort");
+            button(39,"CHEST","Équipement de base",false,"Celui du début de l'event");
             button(41,"BARRIER","Fermer",false);
         }
     }
@@ -525,6 +565,10 @@ final class Village implements Listener {
     public void death(PlayerDeathEvent e){
         var p=e.getEntity();
         if(!in(p))return;
+        // The kit comes back after the respawn, each item in its slot.
+        var places=new HashMap<String,Integer>();
+        for(int i=0;i<p.getInventory().getSize();i++){String tag=belongings.tag(p.getInventory().getItem(i));if(tag!=null)places.putIfAbsent(tag,i);}
+        participants.get(p.getUniqueId()).places=places;
         // Nothing falls. An item without a mark (given by an administrator) stays with the player.
         if(!e.getKeepInventory())for(var stack:e.getDrops())if(!belongings.marked(stack))e.getItemsToKeep().add(stack);
         e.getDrops().clear();
@@ -540,7 +584,6 @@ final class Village implements Listener {
         var who=participants.get(p.getUniqueId());
         if(who==null){arrive(p);return;}
         who.shelter.reset();who.safeUntil=0;
-        who.choice=base();
         refresh(p,who);
         if(clock.phase()==VillageHorloge.Phase.COMPTE)p.showBossBar(nightBar);
     }
