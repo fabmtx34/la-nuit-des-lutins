@@ -11,7 +11,8 @@ public final class DecoPose {
     public static final int NORD = 0, EST = 1, SUD = 2, OUEST = 3;
     public record Choix(String forme, int rotation) {}
     public record Pos(int x, int y, int z) {
-        int distance(Pos o) { return Math.max(Math.abs(x - o.x), Math.max(Math.abs(y - o.y), Math.abs(z - o.z))); }
+        /** En pas, comme la lumière du jeu : elle perd un niveau à chaque pas. */
+        int distance(Pos o) { return Math.abs(x - o.x) + Math.abs(y - o.y) + Math.abs(z - o.z); }
     }
 
     /** Direction vers laquelle regarde un joueur (yaw Minecraft : 0 = sud, 90 = ouest). */

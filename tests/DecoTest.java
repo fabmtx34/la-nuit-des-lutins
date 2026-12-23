@@ -97,6 +97,8 @@ public final class DecoTest {
         var neuves = DecoPose.ambiance(boules, List.of(), p -> !boules.contains(p));
         assert neuves.size() == 3 : neuves;    // une lumière pour deux boules espacées de 3
         for (var b : boules) assert neuves.stream().anyMatch(l -> l.distance(b) <= DecoPose.PORTEE) : b;
+        // la lumière du jeu perd un niveau par pas : deux boules écartées en diagonale ont chacune la leur
+        assert DecoPose.ambiance(List.of(new DecoPose.Pos(0, 0, 0), new DecoPose.Pos(4, 0, 5)), List.of(), p -> true).size() == 2 : "diagonale";
         assert DecoPose.ambiance(boules, neuves, p -> true).isEmpty() : "rallumer n'ajoute rien";
         assert DecoPose.ambiance(boules, List.of(), p -> false).isEmpty() : "aucune place libre";
     }
