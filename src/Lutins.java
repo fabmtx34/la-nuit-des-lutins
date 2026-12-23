@@ -181,6 +181,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this,this::behaviours,20,20);
         Bukkit.getScheduler().runTaskTimer(this,this::display,20,20);
         Bukkit.getScheduler().runTaskTimer(this,this::saveStats,100,100);
+        // Combat by held equipment and threat (src/Combat.java), off unless combat.actif.
+        combat=new Combat(this);
+        combat.start();
         getLogger().info("Lutins actifs sur "+world.getName()+" | Pack "+url+" | "+progression.label()
             +" | Record "+Progression.label(progression.record()));
     }
@@ -259,6 +262,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         for(var p:Bukkit.getOnlinePlayers())if(p.getOpenInventory().getTopInventory().getHolder() instanceof AdminMenu)p.closeInventory();
         if(http!=null)http.stop(0);
         if(bossBar!=null)bossBar.removeAll();
+        if(combat!=null)combat.stop();
         saveStats();
     }
     private void saveStats(){
@@ -434,6 +438,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         clock.rest=Math.clamp(getConfig().getInt("intervalle",120),15,900);
         clock.duration=Math.clamp(getConfig().getInt("duree-max",90),30,300);
         applyProgression();
+        combat.reload();
         getLogger().info("Réglages rechargés.");
     }
     /** Valeurs en vigueur (celles du fichier, sinon celles du jeu), pour la page d'administration du serveur. */
@@ -1228,6 +1233,15 @@ public final class Lutins extends JavaPlugin implements Listener {
     private boolean canSpawn(){
         return world.getDifficulty()!=Difficulty.PEACEFUL && Boolean.TRUE.equals(world.getGameRuleValue(GameRules.SPAWN_MOBS));
     }
+    // ---- What src/Combat.java reads ----
+    private Combat combat;
+    Set<UUID> waveMembers(){return members;}
+    boolean waveActive(){return clock.enabled && clock.active();}
+    boolean combatant(Player p){return eligible(p);}
+    World lutinWorld(){return world;}
+    int tier(){return progression.tier();}
+    /** A parried blow counts as a blocked blow in the measures of the wave. */
+    void parried(Role r,double damage){roleStats.hit(r.id,damage,0,true);}
     private void announce(String message){
         for(var p:world.getPlayers())p.sendMessage(Component.text(message,GOLD));
     }
@@ -1291,6 +1305,8 @@ public final class Lutins extends JavaPlugin implements Listener {
             bossBar.setProgress(Math.clamp(l.getHealth()/max,0,1));
         }
         for(var p:world.getPlayers())if(!bossBar.getPlayers().contains(p))bossBar.addPlayer(p);
+        // Combat: the title tells whom the boss is after.
+        if(combat.enabled())bossBar.setTitle(combat.bossTitle(Role.of(progression.bossType()).label+" • Tier "+progression.tier(),e));
     }
     private void clearBoss(){
         if(bossBar!=null)bossBar.removeAll();
