@@ -84,3 +84,32 @@ village:
   lumieres-par-tick: 64
   # Jours pendant lesquels une copie des affaires déjà rendues est gardée.
   copies-jours: 30
+# Combat selon l'équipement tenu et aggro des lutins. Désactivé par défaut.
+# Main gauche : bouclier = tank, épée ou hache = deux armes, autre chose = jeu normal.
+combat:
+  actif: false
+  # Écrit chaque minute dans la console le temps pris par le combat.
+  mesure: false
+  # Secondes avant les bonus d'un nouvel objet en main gauche.
+  delai-main-gauche: 3
+  bouclier:
+    parade: [0.10, 0.15, 0.20, 0.25, 0.30]   # chance de parade automatique, paliers 1 à 5
+    degats-infliges: 0.8
+    menace: 3                                # multiplicateur de la menace des dégâts
+  deux-armes:
+    degats-main-gauche: [0.50, 0.65, 0.80, 1, 1]
+  aggro:
+    baisse: 0.05               # part de la menace perdue chaque seconde
+    seuil-contact: 1.1         # à dépasser pour prendre un lutin, au contact
+    seuil-distance: 1.3        # à distance
+    portee-contact: 5          # blocs
+    alerte: 0.9                # part du seuil qui déclenche l'alerte
+    bouclier-leve-points: 4    # par seconde et par lutin proche
+    bouclier-leve-rayon: 6
+    parade-points: 10
+    cible-propre: [voleur, traqueur]   # types qui ignorent la menace et la provocation
+  provocation:                 # s'accroupir en levant le bouclier
+    rayon: 8
+    duree: 4
+    recharge: 12
+    menace-minimale: 10

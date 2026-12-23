@@ -1,0 +1,462 @@
+package noel;
+
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
+import static net.kyori.adventure.text.format.NamedTextColor.*;
+import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.*;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+
+/**
+ * Combat by held equipment: shield in the off hand (tank), sword or axe in the off hand (two weapons),
+ * anything else (normal game), and the threat of the elves. Off unless config.yml sets combat.actif.
+ * Calculations: CombatRules and CombatThreat.
+ */
+final class Combat implements Listener {
+    private static final class HandState {
+        CombatRules.Hand kind;
+        long since;
+        boolean raised;
+        long tauntReady;
+        long lastSwing=Long.MIN_VALUE/2;
+        long lastMessage=Long.MIN_VALUE/2;
+        /** Until this tick, an arm swing of the off hand coming back from the client is ignored. */
+        long echoUntil=Long.MIN_VALUE/2;
+        HandState(CombatRules.Hand kind,long since){this.kind=kind;this.since=since;}
+    }
+
+    private final Lutins plugin;
+    private final CombatThreat threat=new CombatThreat();
+    private final Map<UUID,HandState> hands=new HashMap<>();
+    /** Target chosen by the threat table for each elf. */
+    private final Map<UUID,UUID> forced=new HashMap<>();
+    /** Tick of the last off hand hit, per player then elf: the half second of invulnerability of that hand. */
+    private final Map<UUID,Map<UUID,Long>> offHits=new HashMap<>();
+    private final Map<UUID,BossBar> bars=new HashMap<>();
+    /** Elf hit by an off hand right now: no knockback. */
+    private UUID noKnockback;
+
+    // Settings, read by reload().
+    private boolean enabled,measure;
+    private long delayTicks,tauntCooldown,tauntDuration;
+    private double shieldDealt,shieldThreat,shieldRaisedPoints,shieldRaisedRadius,parryPoints,tauntRadius,tauntMinimum;
+    private double[] parry,offhandShare;
+    private double decay,meleeMargin,rangedMargin,meleeRange,alertRatio;
+    private Set<String> ownTarget=Set.of();
+
+    // Cost of the combat system, logged every minute when combat.mesure is true.
+    private long nanos,worst,measured;
+
+    Combat(Lutins plugin){this.plugin=plugin;}
+
+    void start(){
+        reload();
+        Bukkit.getPluginManager().registerEvents(this,plugin);
+        Bukkit.getScheduler().runTaskTimer(plugin,()->timed(this::track),4,4);
+        Bukkit.getScheduler().runTaskTimer(plugin,()->timed(this::retarget),10,10);
+        Bukkit.getScheduler().runTaskTimer(plugin,()->{timed(this::second);report();},20,20);
+    }
+
+    void reload(){
+        FileConfiguration c=plugin.getConfig();
+        enabled=c.getBoolean("combat.actif",false);
+        measure=c.getBoolean("combat.mesure",false);
+        delayTicks=Math.round(Math.max(0,c.getDouble("combat.delai-main-gauche",3))*20);
+        shieldDealt=Math.max(0,c.getDouble("combat.bouclier.degats-infliges",.8));
+        shieldThreat=Math.max(0,c.getDouble("combat.bouclier.menace",3));
+        parry=list(c,"combat.bouclier.parade",new double[]{.10,.15,.20,.25,.30});
+        offhandShare=list(c,"combat.deux-armes.degats-main-gauche",new double[]{.50,.65,.80,1,1});
+        shieldRaisedPoints=c.getDouble("combat.aggro.bouclier-leve-points",4);
+        shieldRaisedRadius=c.getDouble("combat.aggro.bouclier-leve-rayon",6);
+        parryPoints=c.getDouble("combat.aggro.parade-points",10);
+        decay=Math.clamp(c.getDouble("combat.aggro.baisse",.05),0,1);
+        meleeMargin=Math.max(1,c.getDouble("combat.aggro.seuil-contact",1.1));
+        rangedMargin=Math.max(1,c.getDouble("combat.aggro.seuil-distance",1.3));
+        meleeRange=c.getDouble("combat.aggro.portee-contact",5);
+        alertRatio=c.getDouble("combat.aggro.alerte",.9);
+        ownTarget=new HashSet<>(c.isList("combat.aggro.cible-propre")?c.getStringList("combat.aggro.cible-propre"):List.of("voleur","traqueur"));
+        tauntRadius=c.getDouble("combat.provocation.rayon",8);
+        tauntDuration=Math.round(Math.max(0,c.getDouble("combat.provocation.duree",4))*20);
+        tauntCooldown=Math.round(Math.max(0,c.getDouble("combat.provocation.recharge",12))*20);
+        tauntMinimum=c.getDouble("combat.provocation.menace-minimale",10);
+        if(!enabled)reset();
+    }
+    private static double[] list(FileConfiguration c,String path,double[] fallback){
+        var l=c.getDoubleList(path);
+        return l.isEmpty()?fallback:l.stream().mapToDouble(Double::doubleValue).toArray();
+    }
+
+    boolean enabled(){return enabled;}
+
+    void stop(){reset();}
+
+    private void reset(){
+        threat.clear();forced.clear();offHits.clear();hands.clear();
+        for(var e:bars.entrySet()){var p=Bukkit.getPlayer(e.getKey());if(p!=null)p.hideBossBar(e.getValue());}
+        bars.clear();
+    }
+
+    private long now(){return Bukkit.getCurrentTick();}
+    /** A player the combat applies to: a fighter of the plugin, during a wave. */
+    private boolean fighting(Player p){return enabled && plugin.waveActive() && plugin.combatant(p);}
+
+    /** The off hand of the player, kept up to date. The first sight counts as already held long enough. */
+    private HandState hand(Player p){
+        var item=p.getInventory().getItemInOffHand();
+        var kind=CombatRules.hand(item.getType().name());
+        var state=hands.get(p.getUniqueId());
+        if(state==null){
+            state=new HandState(kind,now()-delayTicks);
+            hands.put(p.getUniqueId(),state);
+        }else if(state.kind!=kind){
+            state.kind=kind;state.since=now();
+            if(kind==CombatRules.Hand.WEAPON && delayTicks>0 && fighting(p)){
+                p.setCooldown(item.getType(),(int)delayTicks);
+                if(heavy(p))refuse(p,state);
+            }
+        }
+        return state;
+    }
+    private boolean active(HandState s,CombatRules.Hand kind){return s.kind==kind && CombatRules.ready(now(),s.since,delayTicks);}
+    private boolean tank(Player p){return fighting(p) && active(hand(p),CombatRules.Hand.SHIELD);}
+    private static boolean heavy(Player p){
+        for(var item:p.getInventory().getArmorContents())
+            if(item!=null && CombatRules.heavy(item.getType().name()))return true;
+        return false;
+    }
+    private void refuse(Player p,HandState s){
+        if(now()-s.lastMessage<60)return;
+        s.lastMessage=now();
+        p.sendMessage(Component.text("Armure trop lourde pour frapper avec deux armes (fer, diamant, netherite). Cuir, cuivre, mailles ou or uniquement.",RED));
+        p.playSound(p.getLocation(),Sound.BLOCK_NOTE_BLOCK_BASS,.6f,.8f);
+    }
+
+    // ---- Tank: parry, damage dealt and taunt ----------------------------------------------------
+
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
+    public void parry(EntityDamageByEntityEvent e){
+        if(!(e.getEntity() instanceof Player p) || !tank(p) || p.isBlocking() || e.getDamage()<=0)return;
+        var cause=e.getCause();
+        if(cause!=EntityDamageEvent.DamageCause.ENTITY_ATTACK && cause!=EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK
+            && cause!=EntityDamageEvent.DamageCause.PROJECTILE)return;
+        Entity attacker=e.getDamager() instanceof Projectile pr && pr.getShooter() instanceof Entity s?s:e.getDamager();
+        var role=plugin.role(attacker);
+        if(role==null)return;
+        var look=p.getLocation().getDirection();
+        var to=e.getDamager().getLocation().toVector().subtract(p.getLocation().toVector());
+        if(!CombatRules.inFront(look.getX(),look.getZ(),to.getX(),to.getZ()))return;
+        if(!CombatRules.parries(CombatRules.tier(parry,plugin.tier()),ThreadLocalRandom.current().nextDouble()))return;
+        e.setCancelled(true);
+        // A parried assassin has still struck: it must show itself.
+        plugin.assassinAttack(e);
+        plugin.parried(role,e.getDamage());
+        if(plugin.waveMembers().contains(attacker.getUniqueId()))threat.add(attacker.getUniqueId(),p.getUniqueId(),parryPoints);
+        var at=p.getEyeLocation().add(look.multiply(.7));
+        p.getWorld().playSound(p.getLocation(),Sound.ITEM_SHIELD_BLOCK,1f,1.3f);
+        p.getWorld().spawnParticle(Particle.CRIT,at,8,.15,.15,.15,.1);
+    }
+
+    @EventHandler(priority=EventPriority.NORMAL,ignoreCancelled=true)
+    public void tankDamage(EntityDamageByEntityEvent e){
+        if(plugin.role(e.getEntity())==null)return;
+        var p=attacker(e);
+        if(p!=null && tank(p))e.setDamage(e.getDamage()*shieldDealt);
+    }
+    private static Player attacker(EntityDamageByEntityEvent e){
+        Entity a=e.getDamager() instanceof Projectile pr && pr.getShooter() instanceof Entity s?s:e.getDamager();
+        return a instanceof Player p?p:null;
+    }
+
+    private void taunt(Player p,HandState s){
+        int caught=0;
+        for(var id:plugin.waveMembers()){
+            if(!(Bukkit.getEntity(id) instanceof Mob m) || m.getWorld()!=p.getWorld() || exempt(m)
+                || m.getLocation().distanceSquared(p.getLocation())>tauntRadius*tauntRadius)continue;
+            threat.taunt(id,p.getUniqueId(),now()+tauntDuration,tauntMinimum);
+            force(m,p);
+            p.getWorld().spawnParticle(Particle.ANGRY_VILLAGER,m.getEyeLocation().add(0,.5,0),2,.2,.1,.2,0);
+            caught++;
+        }
+        if(caught==0)return;
+        s.tauntReady=now()+tauntCooldown;
+        p.getWorld().playSound(p.getLocation(),Sound.ITEM_GOAT_HORN_SOUND_0,.6f,1f);
+    }
+
+    // ---- Two weapons ------------------------------------------------------------------------------
+
+    @EventHandler(priority=EventPriority.HIGH)
+    public void offhandClick(PlayerInteractEvent e){
+        if(e.getHand()!=EquipmentSlot.OFF_HAND)return;
+        var action=e.getAction();
+        if(action!=Action.RIGHT_CLICK_AIR && action!=Action.RIGHT_CLICK_BLOCK)return;
+        var p=e.getPlayer();
+        if(!fighting(p) || hand(p).kind!=CombatRules.Hand.WEAPON)return;
+        // The right click strikes: an axe must not strip logs nor scrape copper.
+        if(action==Action.RIGHT_CLICK_BLOCK)e.setUseItemInHand(Event.Result.DENY);
+        strike(p);
+    }
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
+    public void offhandClick(PlayerInteractEntityEvent e){
+        if(e.getHand()!=EquipmentSlot.OFF_HAND || plugin.role(e.getRightClicked())==null)return;
+        var p=e.getPlayer();
+        if(fighting(p) && hand(p).kind==CombatRules.Hand.WEAPON)strike(p);
+    }
+
+    private void strike(Player p){
+        var s=hand(p);
+        if(!active(s,CombatRules.Hand.WEAPON))return;
+        // One click may arrive as two events (the elf and the air).
+        if(now()-s.lastSwing<2)return;
+        if(heavy(p)){refuse(p,s);return;}
+        var item=p.getInventory().getItemInOffHand();
+        double cooldown=CombatRules.cooldownTicks(4+modifiers(item,Attribute.ATTACK_SPEED,4));
+        double charge=CombatRules.charge(now()-s.lastSwing,cooldown);
+        s.lastSwing=now();
+        s.echoUntil=now()+40;
+        p.swingOffHand();
+
+        var eye=p.getEyeLocation();
+        var range=p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);
+        RayTraceResult hit=p.getWorld().rayTrace(eye,eye.getDirection(),range==null?3:range.getValue(),
+            FluidCollisionMode.NEVER,true,0,x->x instanceof Mob && plugin.role(x)!=null);
+        if(hit==null || !(hit.getHitEntity() instanceof Mob m))return;
+
+        var hits=offHits.computeIfAbsent(p.getUniqueId(),k->new HashMap<>());
+        if(now()-hits.getOrDefault(m.getUniqueId(),Long.MIN_VALUE/2)<10)return;
+        double full=1+modifiers(item,Attribute.ATTACK_DAMAGE,1);
+        var strong=p.getPotionEffect(PotionEffectType.STRENGTH);
+        if(strong!=null)full+=3*(strong.getAmplifier()+1);
+        var weak=p.getPotionEffect(PotionEffectType.WEAKNESS);
+        if(weak!=null)full-=4*(weak.getAmplifier()+1);
+        double damage=CombatRules.offhandDamage(full,CombatRules.tier(offhandShare,plugin.tier()),charge);
+        if(damage<=0)return;
+        hits.put(m.getUniqueId(),now());
+
+        // The off hand has its own invulnerability: set aside the one of the other blows, then give it back.
+        int ticks=m.getNoDamageTicks();
+        double last=m.getLastDamage();
+        m.setNoDamageTicks(0);
+        noKnockback=m.getUniqueId();
+        try{m.damage(damage,p);}
+        finally{noKnockback=null;}
+        m.setNoDamageTicks(ticks);
+        m.setLastDamage(last);
+        m.getWorld().playSound(m.getLocation(),charge>.9?Sound.ENTITY_PLAYER_ATTACK_STRONG:Sound.ENTITY_PLAYER_ATTACK_WEAK,.8f,1.1f);
+    }
+    /**
+     * The client may send the animation of the off hand back. The server would then restart the charge of the
+     * main hand, which must stay independent: that packet is dropped.
+     */
+    @EventHandler public void swingEcho(io.papermc.paper.event.player.PlayerArmSwingEvent e){
+        if(e.getHand()!=EquipmentSlot.OFF_HAND)return;
+        var s=hands.get(e.getPlayer().getUniqueId());
+        if(s!=null && now()<s.echoUntil)e.setCancelled(true);
+    }
+
+    /** Sum added by the item to an attribute of the player, whose base value is given. */
+    private static double modifiers(ItemStack item,Attribute attribute,double base){
+        var meta=item.getItemMeta();
+        var all=meta!=null && meta.hasAttributeModifiers()?meta.getAttributeModifiers(EquipmentSlot.HAND)
+            :item.getType().getDefaultAttributeModifiers(EquipmentSlot.HAND);
+        double add=0,scale=0,product=1;
+        for(var m:all.get(attribute)){
+            if(m.getOperation()==AttributeModifier.Operation.ADD_NUMBER)add+=m.getAmount();
+            else if(m.getOperation()==AttributeModifier.Operation.ADD_SCALAR)scale+=m.getAmount();
+            else product*=1+m.getAmount();
+        }
+        return (base+add)*(1+scale)*product-base;
+    }
+
+    @EventHandler(ignoreCancelled=true)
+    public void knockback(io.papermc.paper.event.entity.EntityKnockbackEvent e){
+        if(noKnockback!=null && noKnockback.equals(e.getEntity().getUniqueId()))e.setCancelled(true);
+    }
+
+    // ---- Threat -----------------------------------------------------------------------------------
+
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void damageThreat(EntityDamageByEntityEvent e){
+        if(!enabled || !(e.getEntity() instanceof LivingEntity victim) || !plugin.waveMembers().contains(victim.getUniqueId()))return;
+        var p=attacker(e);
+        if(p==null || !fighting(p))return;
+        // A tank multiplies the threat of the damage already reduced.
+        threat.add(victim.getUniqueId(),p.getUniqueId(),
+            CombatRules.threat(e.getFinalDamage(),victim.getHealth(),tank(p),shieldThreat));
+    }
+
+    /** The game turns a mob against whoever hits it: the threat table decides instead. */
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
+    public void keepTarget(EntityTargetLivingEntityEvent e){
+        UUID wanted=forced.get(e.getEntity().getUniqueId());
+        if(wanted==null)return;
+        var p=Bukkit.getPlayer(wanted);
+        if(p==null || !fighting(p) || p.getWorld()!=e.getEntity().getWorld())return;
+        if(e.getTarget()!=p)e.setTarget(p);
+    }
+
+    private boolean exempt(Entity mob){
+        var role=plugin.role(mob);
+        return role==null || ownTarget.contains(role.id);
+    }
+    private void force(Mob m,Player p){
+        forced.put(m.getUniqueId(),p.getUniqueId());
+        if(m.getTarget()!=p)m.setTarget(p);
+    }
+
+    private void retarget(){
+        if(!enabled || !plugin.waveActive())return;
+        var fighters=new ArrayList<Player>();
+        for(var p:plugin.lutinWorld().getPlayers())if(plugin.combatant(p))fighters.add(p);
+        for(var id:List.copyOf(threat.mobs())){
+            if(!(Bukkit.getEntity(id) instanceof Mob m) || !m.isValid() || !m.isAware())continue;
+            if(exempt(m)){forced.remove(id);continue;}
+            var allowed=new HashSet<UUID>();
+            var close=new HashSet<UUID>();
+            for(var p:fighters){
+                if(p.getWorld()!=m.getWorld())continue;
+                allowed.add(p.getUniqueId());
+                if(p.getLocation().distanceSquared(m.getLocation())<=meleeRange*meleeRange)close.add(p.getUniqueId());
+            }
+            UUID current=forced.get(id);
+            if(current==null && m.getTarget() instanceof Player t)current=t.getUniqueId();
+            UUID chosen=threat.choose(id,current,allowed,close,meleeMargin,rangedMargin,now());
+            var p=chosen==null?null:Bukkit.getPlayer(chosen);
+            if(p==null)forced.remove(id);
+            else force(m,p);
+        }
+        forced.keySet().retainAll(threat.mobs());
+    }
+
+    private void second(){
+        if(!enabled)return;
+        var members=plugin.waveMembers();
+        if(!plugin.waveActive()){
+            threat.clear();forced.clear();offHits.clear();
+        }else{
+            threat.decay(1-decay);
+            threat.keep(members);
+            forced.keySet().retainAll(threat.mobs());
+            for(var hits:offHits.values())hits.values().removeIf(t->now()-t>20);
+            // A raised shield draws the elves around.
+            for(var p:plugin.lutinWorld().getPlayers()){
+                if(!tank(p) || !p.isBlocking())continue;
+                for(var id:members)
+                    if(Bukkit.getEntity(id) instanceof Mob m && m.getWorld()==p.getWorld()
+                        && m.getLocation().distanceSquared(p.getLocation())<=shieldRaisedRadius*shieldRaisedRadius)
+                        threat.add(id,p.getUniqueId(),shieldRaisedPoints);
+            }
+        }
+    }
+
+    // ---- Hands and display ------------------------------------------------------------------------
+
+    private void track(){
+        if(!enabled)return;
+        var shown=new HashSet<UUID>();
+        var mobs=new ArrayList<Mob>();
+        if(plugin.waveActive())for(var id:plugin.waveMembers())if(Bukkit.getEntity(id) instanceof Mob m)mobs.add(m);
+        for(var p:plugin.lutinWorld().getPlayers()){
+            var s=hand(p);
+            if(!fighting(p)){s.raised=false;continue;}
+            boolean raised=p.isSneaking() && p.isHandRaised() && p.getActiveItem().getType()==Material.SHIELD;
+            if(raised && !s.raised && now()>=s.tauntReady && active(s,CombatRules.Hand.SHIELD))taunt(p,s);
+            s.raised=raised;
+            if(show(p,s,mobs))shown.add(p.getUniqueId());
+        }
+        for(var it=bars.entrySet().iterator();it.hasNext();){
+            var e=it.next();
+            if(shown.contains(e.getKey()))continue;
+            var p=Bukkit.getPlayer(e.getKey());
+            if(p!=null)p.hideBossBar(e.getValue());
+            it.remove();
+        }
+    }
+
+    /** One discreet line above the screen: the action bar already carries the panel of the waves. */
+    private boolean show(Player p,HandState s,List<Mob> mobs){
+        long wait=CombatRules.remaining(now(),s.since,delayTicks);
+        UUID id=p.getUniqueId();
+        String text=null;
+        var color=BossBar.Color.BLUE;
+        float progress=1;
+        if(wait>0 && s.kind!=CombatRules.Hand.OTHER){
+            text=(s.kind==CombatRules.Hand.SHIELD?"Bouclier":"Seconde arme")+" : bonus dans "+(wait+19)/20+" s";
+            color=BossBar.Color.YELLOW;
+            progress=1-(float)wait/delayTicks;
+        }else if(s.kind==CombatRules.Hand.SHIELD){
+            int drawn=0;
+            for(var m:mobs)if(m.getTarget()==p)drawn++;
+            long rest=Math.max(0,s.tauntReady-now());
+            text="Tu attires "+drawn+(drawn>1?" lutins":" lutin")+" • "
+                +(rest==0?"provocation prête":"provocation dans "+(rest+19)/20+" s");
+            if(rest>0)progress=1-(float)rest/Math.max(1,tauntCooldown);
+        }else{
+            for(var m:mobs){
+                if(exempt(m) || !(m.getTarget() instanceof Player other))continue;
+                boolean close=m.getWorld()==p.getWorld() && p.getLocation().distanceSquared(m.getLocation())<=meleeRange*meleeRange;
+                if(threat.nearlyAggro(m.getUniqueId(),id,other.getUniqueId(),close,meleeMargin,rangedMargin,alertRatio)){
+                    text="Attention : tu vas prendre l'aggro";
+                    color=BossBar.Color.RED;
+                    break;
+                }
+            }
+        }
+        if(text==null)return false;
+        var bar=bars.get(id);
+        if(bar==null){
+            bar=BossBar.bossBar(Component.text(text),Math.clamp(progress,0f,1f),color,BossBar.Overlay.PROGRESS);
+            bars.put(id,bar);
+            p.showBossBar(bar);
+        }else{
+            bar.name(Component.text(text));bar.color(color);bar.progress(Math.clamp(progress,0f,1f));
+        }
+        return true;
+    }
+
+    /** Title of the boss bar, with the player the boss is after. */
+    String bossTitle(String title,Entity boss){
+        return boss instanceof Mob m && m.getTarget() instanceof Player p?title+" • vise "+p.getName():title;
+    }
+
+    // ---- Forgetting -------------------------------------------------------------------------------
+
+    private void forgetPlayer(Player p){
+        threat.removePlayer(p.getUniqueId());
+        forced.values().removeIf(p.getUniqueId()::equals);
+        offHits.remove(p.getUniqueId());
+        hands.remove(p.getUniqueId());
+        var bar=bars.remove(p.getUniqueId());
+        if(bar!=null)p.hideBossBar(bar);
+    }
+    @EventHandler(priority=EventPriority.MONITOR) public void died(PlayerDeathEvent e){if(!e.isCancelled())forgetPlayer(e.getEntity());}
+    @EventHandler public void left(PlayerQuitEvent e){forgetPlayer(e.getPlayer());}
+    @EventHandler public void changedWorld(PlayerChangedWorldEvent e){forgetPlayer(e.getPlayer());}
+
+    // ---- Cost -------------------------------------------------------------------------------------
+
+    private void timed(Runnable task){
+        if(!measure){task.run();return;}
+        long start=System.nanoTime();
+        task.run();
+        long took=System.nanoTime()-start;
+        nanos+=took;worst=Math.max(worst,took);
+    }
+    private void report(){
+        if(!measure || ++measured<60)return;
+        plugin.getLogger().info(String.format(Locale.ROOT,"Combat : %.3f ms par seconde, pointe %.3f ms (%d lutins, %d joueurs)",
+            nanos/1e6/measured,worst/1e6,plugin.waveMembers().size(),plugin.lutinWorld().getPlayers().size()));
+        nanos=0;worst=0;measured=0;
+    }
+}
