@@ -64,4 +64,9 @@ final class CombatRules {
 
     /** Ticks left before the bonuses, 0 when active. */
     static long remaining(long now,long since,long delayTicks){return Math.max(0,delayTicks-(now-since));}
+    /** Wear shown on the shield while the taunt recharges, in twenty steps. 0: ready. Never the last point: it must not look broken. */
+    static int gauge(long rest,long cooldown,int max){
+        if(rest<=0 || cooldown<=0)return 0;
+        return Math.min(max-1,(int)(max*Math.min(20,(20*rest+cooldown-1)/cooldown)/20));
+    }
 }

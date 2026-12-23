@@ -31,7 +31,10 @@ final class Combat implements Listener {
         Material item;
         long since;
         boolean raised;
-        long tauntReady;
+        long tauntReady,tauntUntil,lastMiss=-1000;
+        /** The end of the recharge has been announced. */
+        boolean tauntTold=true;
+        int tauntCaught;
         long lastSwing=Long.MIN_VALUE/2;
         long lastMessage=Long.MIN_VALUE/2;
         /** Until this tick, an arm swing of the off hand coming back from the client is ignored. */
@@ -53,7 +56,7 @@ final class Combat implements Listener {
     // Settings, read by reload().
     private boolean enabled,measure;
     private long delayTicks,tauntCooldown,tauntDuration;
-    private double shieldDealt,shieldThreat,shieldRaisedPoints,shieldRaisedRadius,parryPoints,tauntRadius,tauntMinimum;
+    private double twoTaken=1,shieldDealt,shieldThreat,shieldRaisedPoints,shieldRaisedRadius,parryPoints,tauntRadius,tauntMinimum;
     private double[] parry,offhandShare;
     private double decay,meleeMargin,rangedMargin,meleeRange,alertRatio;
     private Set<String> ownTarget=Set.of();
@@ -76,10 +79,11 @@ final class Combat implements Listener {
         enabled=c.getBoolean("combat.actif",false);
         measure=c.getBoolean("combat.mesure",false);
         delayTicks=Math.round(Math.max(0,c.getDouble("combat.delai-main-gauche",0))*20);
+        twoTaken=Math.max(0,c.getDouble("combat.deux-armes.degats-recus",1.2));
         shieldDealt=Math.max(0,c.getDouble("combat.bouclier.degats-infliges",.8));
         shieldThreat=Math.max(0,c.getDouble("combat.bouclier.menace",3));
         parry=list(c,"combat.bouclier.parade",new double[]{.10,.15,.20,.25,.30});
-        offhandShare=list(c,"combat.deux-armes.degats-main-gauche",new double[]{.50,.65,.80,1,1});
+        offhandShare=list(c,"combat.deux-armes.degats-main-gauche",new double[]{1,1,1,1,1});
         shieldRaisedPoints=c.getDouble("combat.aggro.bouclier-leve-points",4);
         shieldRaisedRadius=c.getDouble("combat.aggro.bouclier-leve-rayon",6);
         parryPoints=c.getDouble("combat.aggro.parade-points",10);
@@ -91,7 +95,7 @@ final class Combat implements Listener {
         ownTarget=new HashSet<>(c.isList("combat.aggro.cible-propre")?c.getStringList("combat.aggro.cible-propre"):List.of("voleur","traqueur"));
         tauntRadius=c.getDouble("combat.provocation.rayon",8);
         tauntDuration=Math.round(Math.max(0,c.getDouble("combat.provocation.duree",4))*20);
-        tauntCooldown=Math.round(Math.max(0,c.getDouble("combat.provocation.recharge",12))*20);
+        tauntCooldown=Math.round(Math.max(0,c.getDouble("combat.provocation.recharge",10))*20);
         tauntMinimum=c.getDouble("combat.provocation.menace-minimale",10);
         if(!enabled)reset();
     }
@@ -101,6 +105,26 @@ final class Combat implements Listener {
     }
 
     boolean enabled(){return enabled;}
+    /** Share of the damage dealt by a tank. 1 when the combat rules are off. */
+    double tankDealt(){return enabled?shieldDealt:1;}
+    /** Figures of the styles, for their sheet. */
+    VillageFiche.Chiffres figures(int protection,int tier){
+        return new VillageFiche.Chiffres(tier,protection,(int)Math.round(100*CombatRules.tier(parry,tier)),(int)Math.round(100*(1-tankDealt())),
+            (int)Math.round(100*(twoWeaponsTaken()-1)),(int)Math.round(tauntRadius),(int)(tauntDuration/20),(int)(tauntCooldown/20));
+    }
+    /** Share of the damage taken with the two-weapon style. 1 when the combat rules are off. */
+    double twoWeaponsTaken(){return enabled?twoTaken:1;}
+    /**
+     * Two-weapon style: everything hurts more, counted on what is left after the armour. More raw damage also goes
+     * through the armour better, so the raw value is searched for.
+     */
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void exposed(EntityDamageEvent e){
+        if(!enabled || twoTaken==1 || !(e.getEntity() instanceof Player p) || plugin.style(p)!=VillageEquipement.Style.AMBIDEXTRE)return;
+        if(e.getCause()==EntityDamageEvent.DamageCause.VOID || e.getCause()==EntityDamageEvent.DamageCause.KILL)return;
+        double wanted=e.getFinalDamage()*twoTaken;
+        for(int i=0;i<6 && e.getFinalDamage()>0 && Math.abs(e.getFinalDamage()-wanted)>.01;i++)e.setDamage(e.getDamage()*wanted/e.getFinalDamage());
+    }
 
     void stop(){reset();}
 
@@ -175,7 +199,7 @@ final class Combat implements Listener {
         var look=p.getLocation().getDirection();
         var to=e.getDamager().getLocation().toVector().subtract(p.getLocation().toVector());
         if(!CombatRules.inFront(look.getX(),look.getZ(),to.getX(),to.getZ()))return;
-        if(!CombatRules.parries(CombatRules.tier(parry,plugin.tier()),ThreadLocalRandom.current().nextDouble()))return;
+        if(!CombatRules.parries(CombatRules.tier(parry,plugin.tier(p)),ThreadLocalRandom.current().nextDouble()))return;
         e.setCancelled(true);
         // A parried assassin has still struck: it must show itself.
         plugin.assassinAttack(e);
@@ -190,7 +214,7 @@ final class Combat implements Listener {
     public void tankDamage(EntityDamageByEntityEvent e){
         if(plugin.role(e.getEntity())==null)return;
         var p=attacker(e);
-        if(p!=null && tank(p))e.setDamage(e.getDamage()*shieldDealt);
+        if(p!=null && (tank(p) || fighting(p) && plugin.style(p)==VillageEquipement.Style.TANK))e.setDamage(e.getDamage()*shieldDealt);
     }
     private static Player attacker(EntityDamageByEntityEvent e){
         Entity a=e.getDamager() instanceof Projectile pr && pr.getShooter() instanceof Entity s?s:e.getDamager();
@@ -204,12 +228,32 @@ final class Combat implements Listener {
                 || m.getLocation().distanceSquared(p.getLocation())>tauntRadius*tauntRadius)continue;
             threat.taunt(id,p.getUniqueId(),now()+tauntDuration,tauntMinimum);
             force(m,p);
-            p.getWorld().spawnParticle(Particle.ANGRY_VILLAGER,m.getEyeLocation().add(0,.5,0),2,.2,.1,.2,0);
+            p.getWorld().spawnParticle(Particle.ANGRY_VILLAGER,m.getEyeLocation().add(0,.5,0),6,.3,.2,.3,0);
+            // Those taken are outlined as long as the taunt lasts. A boss or a last elf already is.
+            if(!m.isGlowing()){
+                m.setGlowing(true);
+                Bukkit.getScheduler().runTaskLater(plugin,()->{if(m.isValid())m.setGlowing(false);},Math.max(1,tauntDuration));
+            }
             caught++;
         }
-        if(caught==0)return;
-        s.tauntReady=now()+tauntCooldown;
-        p.getWorld().playSound(p.getLocation(),Sound.ITEM_GOAT_HORN_SOUND_0,.6f,1f);
+        if(caught==0){
+            if(now()-s.lastMiss>=60){
+                s.lastMiss=now();
+                p.sendMessage(Component.text("Provocation : aucun lutin à moins de "+Math.round(tauntRadius)+" blocs. Elle reste prête.",GOLD));
+            }
+            return;
+        }
+        s.tauntReady=now()+tauntCooldown;s.tauntUntil=now()+tauntDuration;s.tauntCaught=caught;s.tauntTold=false;
+        // A ring on the ground shows the reach to everyone.
+        for(int i=0;i<48;i++){
+            double a=Math.PI*2*i/48;
+            for(double r=tauntRadius/3;r<=tauntRadius+.01;r+=tauntRadius/3)
+                p.getWorld().spawnParticle(Particle.FLAME,p.getLocation().add(Math.cos(a)*r,.3,Math.sin(a)*r),1,0,0,0,0);
+        }
+        p.getWorld().playSound(p.getLocation(),Sound.ITEM_GOAT_HORN_SOUND_0,1f,1f);
+        p.showTitle(net.kyori.adventure.title.Title.title(Component.text("PROVOCATION !",RED),
+            Component.text(caught+(caught>1?" lutins t'attaquent":" lutin t'attaque"),GOLD),
+            net.kyori.adventure.title.Title.Times.times(java.time.Duration.ZERO,java.time.Duration.ofMillis(1200),java.time.Duration.ofMillis(300))));
     }
 
     // ---- Two weapons ------------------------------------------------------------------------------
@@ -265,7 +309,7 @@ final class Combat implements Listener {
         if(strong!=null)full+=3*(strong.getAmplifier()+1);
         var weak=p.getPotionEffect(PotionEffectType.WEAKNESS);
         if(weak!=null)full-=4*(weak.getAmplifier()+1);
-        double damage=CombatRules.offhandDamage(full,CombatRules.tier(offhandShare,plugin.tier()),charge);
+        double damage=CombatRules.offhandDamage(full,CombatRules.tier(offhandShare,plugin.tier(p)),charge);
         if(damage<=0)return;
         hits.put(m.getUniqueId(),now());
 
@@ -399,6 +443,8 @@ final class Combat implements Listener {
         if(plugin.waveActive())for(var id:plugin.waveMembers())if(Bukkit.getEntity(id) instanceof Mob m)mobs.add(m);
         for(var p:plugin.lutinWorld().getPlayers()){
             var s=hand(p);
+            gauge(p,s);
+            aimedAt(p,mobs,fighting(p));
             if(!fighting(p)){s.raised=false;continue;}
             boolean raised=p.isSneaking() && p.isHandRaised() && p.getActiveItem().getType()==Material.SHIELD;
             if(raised && !s.raised && now()>=s.tauntReady && tank(p))taunt(p,s);
@@ -412,6 +458,44 @@ final class Combat implements Listener {
             if(p!=null)p.hideBossBar(e.getValue());
             it.remove();
         }
+    }
+
+    /** Own scoreboard of each fighter: its only team turns the names of the elves after this player red, for them alone. */
+    private final Map<UUID,org.bukkit.scoreboard.Scoreboard> boards=new HashMap<>(),boardsBefore=new HashMap<>();
+    private void aimedAt(Player p,List<Mob> mobs,boolean on){
+        UUID id=p.getUniqueId();
+        if(!on){
+            var before=boardsBefore.remove(id);
+            if(boards.remove(id)!=null && before!=null)p.setScoreboard(before);
+            return;
+        }
+        var board=boards.get(id);
+        if(board==null){
+            board=Bukkit.getScoreboardManager().getNewScoreboard();
+            board.registerNewTeam("vise").color(RED);
+            boards.put(id,board);boardsBefore.put(id,p.getScoreboard());
+            p.setScoreboard(board);
+        }
+        var team=board.getTeam("vise");
+        var wanted=new HashSet<String>();
+        for(var m:mobs)if(m.getTarget()==p)wanted.add(m.getUniqueId().toString());
+        for(var name:List.copyOf(team.getEntries()))if(!wanted.remove(name))team.removeEntry(name);
+        for(var name:wanted)team.addEntry(name);
+    }
+
+    /**
+     * Recharge of the taunt on the icon of the shield: the bar under it fills up, and the shield shines once ready.
+     * A cooldown of the game would do it too, but it would keep the shield from being raised.
+     */
+    private void gauge(Player p,HandState s){
+        if(plugin.style(p)!=VillageEquipement.Style.TANK)return;
+        var item=p.getInventory().getItemInOffHand();
+        if(item.getType()!=Material.SHIELD || !(item.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable meta) || meta.isUnbreakable())return;
+        int wanted=CombatRules.gauge(s.tauntReady-now(),tauntCooldown,Material.SHIELD.getMaxDurability());
+        if(meta.getDamage()==wanted && meta.hasEnchantmentGlintOverride() && meta.getEnchantmentGlintOverride()==(wanted==0))return;
+        meta.setDamage(wanted);
+        meta.setEnchantmentGlintOverride(wanted==0);
+        item.setItemMeta(meta);
     }
 
     /** One discreet line above the screen: the action bar already carries the panel of the waves. */
@@ -429,9 +513,20 @@ final class Combat implements Listener {
             int drawn=0;
             for(var m:mobs)if(m.getTarget()==p)drawn++;
             long rest=Math.max(0,s.tauntReady-now());
-            text="Tu attires "+drawn+(drawn>1?" lutins":" lutin")+" • "
-                +(rest==0?"provocation prête":"provocation dans "+(rest+19)/20+" s");
-            if(rest>0)progress=1-(float)rest/Math.max(1,tauntCooldown);
+            String count=drawn+(drawn>1?" lutins":" lutin")+" sur toi";
+            long left=s.tauntUntil-now();
+            if(left>0){
+                text="PROVOCATION : "+(left+19)/20+" s • "+count;
+                color=BossBar.Color.RED;
+                progress=(float)left/Math.max(1,tauntDuration);
+            }else if(rest>0){
+                text="Provocation dans "+(rest+19)/20+" s • "+count;
+                progress=1-(float)rest/Math.max(1,tauntCooldown);
+            }else{
+                text="Provocation prête : Maj + clic droit • "+count;
+                color=BossBar.Color.GREEN;
+                if(!s.tauntTold){s.tauntTold=true;p.playSound(p.getLocation(),Sound.BLOCK_NOTE_BLOCK_BELL,.8f,1.6f);}
+            }
         }else{
             for(var m:mobs){
                 if(exempt(m) || !(m.getTarget() instanceof Player other))continue;
@@ -471,8 +566,8 @@ final class Combat implements Listener {
         if(bar!=null)p.hideBossBar(bar);
     }
     @EventHandler(priority=EventPriority.MONITOR) public void died(PlayerDeathEvent e){if(!e.isCancelled())forgetPlayer(e.getEntity());}
-    @EventHandler public void left(PlayerQuitEvent e){forgetPlayer(e.getPlayer());}
-    @EventHandler public void changedWorld(PlayerChangedWorldEvent e){forgetPlayer(e.getPlayer());}
+    @EventHandler public void left(PlayerQuitEvent e){aimedAt(e.getPlayer(),List.of(),false);forgetPlayer(e.getPlayer());}
+    @EventHandler public void changedWorld(PlayerChangedWorldEvent e){aimedAt(e.getPlayer(),List.of(),false);forgetPlayer(e.getPlayer());}
 
     // ---- Cost -------------------------------------------------------------------------------------
 

@@ -27,23 +27,16 @@ final class VillageEquipement {
         }
     }
     static int index(int tier){return Math.clamp(tier,1,WEAPON.length)-1;}
-    /** Normal: the tier, up to diamond. Tank: one level more, the only one in netherite. Two weapons: one level less, up to chainmail. */
-    static String armorMaterial(int tier,Style style){
-        int normal=Math.min(index(tier),3);
-        return switch(style){
-            case NORMAL -> ARMOR[normal];
-            case TANK -> ARMOR[Math.min(index(tier)+1,4)];
-            case AMBIDEXTRE -> normal-1>=2?"CHAINMAIL":ARMOR[Math.max(0,normal-1)];
-        };
-    }
+    /** The same armour for every style: what differs is what each one gives and takes. */
+    static String armorMaterial(int tier){return ARMOR[index(tier)];}
     /** Head, chest, legs, feet. */
-    static List<String> armor(int tier,Style style){
-        String m=armorMaterial(tier,style);
+    static List<String> armor(int tier){
+        String m=armorMaterial(tier);
         return List.of(m+"_HELMET",m+"_CHESTPLATE",m+"_LEGGINGS",m+"_BOOTS");
     }
-    static String armorName(int tier,Style style){
-        return switch(armorMaterial(tier,style)){
-            case "LEATHER" -> "cuir";case "COPPER" -> "cuivre";case "IRON" -> "fer";case "CHAINMAIL" -> "mailles";case "DIAMOND" -> "diamant";default -> "netherite";
+    static String armorName(int tier){
+        return switch(armorMaterial(tier)){
+            case "LEATHER" -> "cuir";case "COPPER" -> "cuivre";case "IRON" -> "fer";case "DIAMOND" -> "diamant";default -> "netherite";
         };
     }
 
@@ -73,7 +66,7 @@ final class VillageEquipement {
             return switch(style){
                 case NORMAL -> a.melee?meleeMax:rangedMax;
                 case TANK -> a.melee?1:0;
-                case AMBIDEXTRE -> a.melee?2:0;
+                case AMBIDEXTRE -> a.melee?2:rangedMax;
             };
         }
         /** Another style: the last weapons taken stay as far as it allows them, and its hands are never empty. */
@@ -82,7 +75,7 @@ final class VillageEquipement {
             style=wanted;
             shield=wanted!=Style.AMBIDEXTRE;
             if(wanted!=Style.NORMAL){
-                ranged.clear();
+                if(wanted==Style.TANK)ranged.clear();
                 if(melee.isEmpty())melee.add(Arme.EPEE);
                 if(wanted==Style.AMBIDEXTRE && melee.size()==1)melee.add(melee.getFirst());
             }
@@ -98,12 +91,12 @@ final class VillageEquipement {
             list.add(a);
             while(list.size()>max)list.removeFirst();
         }
-        boolean giveBack(Arme a){return style==Style.NORMAL && (a.melee?melee:ranged).remove(a);}
+        boolean giveBack(Arme a){return (style==Style.NORMAL || !a.melee) && (a.melee?melee:ranged).remove(a);}
         int count(Arme a){return Collections.frequency(a.melee?melee:ranged,a);}
         /** Item name of each tag. The tag tells which place an item holds in the kit. */
         Map<String,String> kit(int tier,int maceTier){
             var kit=new LinkedHashMap<String,String>();
-            var armor=armor(tier,style);
+            var armor=armor(tier);
             kit.put("casque",armor.get(0));kit.put("plastron",armor.get(1));kit.put("jambieres",armor.get(2));kit.put("bottes",armor.get(3));
             int n=0;
             for(var a:melee)if(a.allowed(tier,maceTier))kit.put("melee"+n++,a.item(tier));

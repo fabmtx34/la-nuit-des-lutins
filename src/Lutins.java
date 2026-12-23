@@ -225,6 +225,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         return canSpawn()?null:"Il faut les apparitions actives et une difficulté non paisible.";
     }
     int tier(){return progression.tier();}
+    /** Tier this player fights at: the one of the training, or the one of the waves. */
+    int tier(Player p){return village!=null && village.trains(p)?village.training().tier():tier();}
     boolean waveRunning(){return clock.active();}
     void startFirstWave(){startWave(null);}
     /** Village event: every defender is down at the same time. False: the last elf fell too, the wave is won. */
@@ -657,7 +659,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         double max=e.getAttribute(Attribute.MAX_HEALTH).getValue(),ratio=Math.clamp(health/max,0,1);
         int filled=health<=0?0:Math.max(1,(int)Math.ceil(10*ratio));
         var color=ratio>.5?GREEN:ratio>.25?YELLOW:RED;
-        e.customName(Component.text(r.label+" ",r.boss()?RED:WHITE)
+        // No colour of its own: white, or red for the player this elf is after (src/Combat.java).
+        var name=Component.text(r.label+" ");
+        e.customName((r.boss()?name.decorate(net.kyori.adventure.text.format.TextDecoration.BOLD):name)
             .append(Component.text("■".repeat(filled),color))
             .append(Component.text("■".repeat(10-filled),DARK_GRAY))
             .append(Component.text(" "+(int)Math.ceil(Math.max(0,health)),GRAY)));
@@ -1324,11 +1328,15 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     // ---- What src/Combat.java reads ----
     private Combat combat;
-    Set<UUID> waveMembers(){return members;}
-    boolean waveActive(){return clock.enabled && clock.active();}
-    boolean combatant(Player p){return eligible(p) && (village==null || !village.sheltered(p));}
+    private boolean training(){return village!=null && village.training().active();}
+    Set<UUID> waveMembers(){return training()?village.training().elves():members;}
+    boolean waveActive(){return training() || clock.enabled && clock.active();}
+    boolean combatant(Player p){return training()?village.trains(p) && !p.isDead() && !village.sheltered(p):eligible(p) && (village==null || !village.sheltered(p));}
     World lutinWorld(){return world;}
     /** Style chosen for the village event, null outside it: the held equipment decides alone. */
+    VillageFiche.Chiffres figures(int protection,int tier){return combat.figures(protection,tier);}
+    double twoWeaponsTaken(){return combat==null?1:combat.twoWeaponsTaken();}
+    double tankDealt(){return combat==null?1:combat.tankDealt();}
     VillageEquipement.Style style(Player p){return village==null?null:village.style(p);}
     /** A parried blow counts as a blocked blow in the measures of the wave. */
     void parried(Role r,Player p,double damage){
@@ -1709,7 +1717,18 @@ public final class Lutins extends JavaPlugin implements Listener {
         return "apercu".equals(e.getPersistentDataContainer().get(waveKey,PersistentDataType.STRING));
     }
     /** A free spot for an elf near a position: two passable blocks above a solid one. */
-    private Location ground(Location around){
+    Mob trainingElf(Location at,Role r,int tier){
+        var mob=world.spawn(at,r.type,CreatureSpawnEvent.SpawnReason.CUSTOM,false,m->{
+            dress(m,r,hpFactor(tier),damageFactor(tier));
+            // No blow may kill it before it is healed.
+            attribute(m,Attribute.MAX_HEALTH,1000);m.setHealth(1000);healthBar(m,r,1000);
+            m.setPersistent(false);m.setRemoveWhenFarAway(false);
+            m.getPersistentDataContainer().set(waveKey,PersistentDataType.STRING,"entrainement");
+        });
+        track(mob,r);
+        return mob;
+    }
+    Location ground(Location around){
         var column=around.getBlock();
         for(int dy=3;dy>=-4;dy--){
             var feet=column.getRelative(0,dy,0);

@@ -84,6 +84,8 @@ village:
     melee-max: 2
     distance-max: 1
     masse-palier: 4
+    # Enchantement Protection de l'armure du tank, de 0 à 4. À 3, il perd environ moitié moins que le style normal.
+    protection-tank: 3
     fleches: 32
     incassable: true
   # Lumières du village allumées ou éteintes à chaque tick (20 par seconde).
@@ -106,7 +108,8 @@ combat:
     degats-infliges: 0.8
     menace: 3                                # multiplicateur de la menace des dégâts
   deux-armes:
-    degats-main-gauche: [0.50, 0.65, 0.80, 1, 1]
+    degats-main-gauche: [1, 1, 1, 1, 1]      # part des dégâts de l'arme, paliers 1 à 5
+    degats-recus: 1.2                        # style ambidextre de l'event : dégâts subis après l'armure
   aggro:
     baisse: 0.05               # part de la menace perdue chaque seconde
     seuil-contact: 1.1         # à dépasser pour prendre un lutin, au contact
@@ -120,5 +123,5 @@ combat:
   provocation:                 # s'accroupir en levant le bouclier
     rayon: 8
     duree: 4
-    recharge: 12
+    recharge: 10
     menace-minimale: 10

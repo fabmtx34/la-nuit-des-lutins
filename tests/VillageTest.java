@@ -59,11 +59,11 @@ public class VillageTest {
     }
     private static void equipment(){
         for(int t=1;t<=5;t++){
-            for(var style:VillageEquipement.Style.values())assert VillageEquipement.armor(t,style).size()==4;
+            assert VillageEquipement.armor(t).size()==4;
             assert MASSE.allowed(t,4)==(t>=4) && MASSE.allowed(t,5)==(t==5) && EPEE.allowed(t,4);
         }
-        String[][] worn={{"LEATHER","COPPER","IRON","DIAMOND","DIAMOND"},{"COPPER","IRON","DIAMOND","NETHERITE","NETHERITE"},{"LEATHER","LEATHER","COPPER","CHAINMAIL","CHAINMAIL"}};
-        for(var style:VillageEquipement.Style.values())for(int t=1;t<=5;t++)assert VillageEquipement.armor(t,style).get(1).equals(worn[style.ordinal()][t-1]+"_CHESTPLATE"):style+" "+t;
+        String[] worn={"LEATHER","COPPER","IRON","DIAMOND","NETHERITE"};
+        for(int t=1;t<=5;t++)assert VillageEquipement.armor(t).get(1).equals(worn[t-1]+"_CHESTPLATE"):t;
         assert EPEE.item(1).equals("STONE_SWORD") && LANCE.item(2).equals("COPPER_SPEAR") && HACHE.item(4).equals("DIAMOND_AXE") && ARC.item(5).equals("BOW") && MASSE.item(4).equals("MACE");
         var c=VillageEquipement.Choix.base(List.of("epee","bouclier","inconnu"),2,1);
         assert c.shield && c.style==VillageEquipement.Style.NORMAL && c.melee.equals(List.of(EPEE)) && c.ranged.isEmpty();
@@ -86,8 +86,9 @@ public class VillageTest {
         assert c.melee.equals(List.of(LANCE)) && c.ranged.isEmpty() && c.kit(1,4).get("bouclier").equals("SHIELD") && c.slot("bouclier")==40;
         c.change(VillageEquipement.Style.AMBIDEXTRE);
         assert c.melee.equals(List.of(LANCE,LANCE)) && !c.kit(1,4).containsKey("bouclier") && c.slot("melee1")==40 && c.slot("melee0")==0;
-        c.take(HACHE);
-        assert c.melee.equals(List.of(LANCE,HACHE));
+        c.take(HACHE);c.take(ARC);
+        assert c.melee.equals(List.of(LANCE,HACHE)) && c.ranged.equals(List.of(ARC)) && c.kit(1,4).get("fleches").equals("ARROW");
+        assert !c.giveBack(HACHE) && c.giveBack(ARC) && c.ranged.isEmpty();
         c.change(VillageEquipement.Style.NORMAL);
         assert c.slot("melee1")==1 && c.shield && VillageEquipement.Choix.base(List.of("hache","ambidextre"),2,1).melee.equals(List.of(HACHE,HACHE));
     }

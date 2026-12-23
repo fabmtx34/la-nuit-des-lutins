@@ -122,10 +122,10 @@ Une cloche, un village, une nuit de défense.
 - **Les affaires de chacun sont mises de côté** sur le disque avant l'event (inventaire, armure, main gauche, expérience, vie, faim, effets, mode de jeu, position), puis rendues à la fin, au départ du village ou à la connexion suivante. Si la sauvegarde échoue, le joueur garde tout et ne participe pas.
 - **L'atelier est sûr** : les lutins n'y entrent pas et n'y tirent pas. On en ressort automatiquement pendant une vague.
 - **Mourir met à terre** pendant 10 s (`village.a-terre`) : on attend dans l'atelier, puis on revient devant la porte. Si tout le monde est à terre en même temps, la vague est perdue et recommence. Seul, on se relève une fois par vague. Il n'y a pas de chrono ; les derniers lutins finissent par briller à travers les murs, et une limite de sécurité (`village.limite-vague`, 300 s) rappelle ceux qui restent introuvables.
-- **Les cadeaux de l'atelier** ouvrent le choix de l'équipement, avant la nuit et entre les vagues. Les armes suivent les tiers : pierre, cuivre, fer, diamant, netherite. Chacun choisit un style :
-  - **Normal** : équipement libre (armes, arc ou arbalète, bouclier simple). Armure du tier, jusqu'au diamant.
-  - **Tank** : une arme et un bouclier, parade automatique, attire les lutins. Un niveau d'armure de plus, le seul en netherite.
-  - **Ambidextre** : deux armes au choix, clic gauche pour la main droite, clic droit pour la main gauche. Un niveau d'armure de moins, mailles au plus.
+- **Les cadeaux de l'atelier** ouvrent le choix de l'équipement, avant la nuit et entre les vagues. Les armes suivent les tiers : pierre, cuivre, fer, diamant, netherite. Le jour, sans event, on peut déjà les ouvrir pour lire la fiche de chaque rôle et préparer son équipement. Le bouton **M'entraîner** (le jour seulement) donne l'équipement du rôle contre un à cinq lutins qui frappent vraiment mais ne meurent pas : tier et type de lutin au choix, dégâts faits et reçus affichés, personne ne meurt et rien ne compte. Tous les joueurs peuvent y venir ensemble. Chacun choisit un style :
+  - **Normal** : équipement libre (armes, arc ou arbalète, bouclier simple). Armure du tier, jusqu'à la netherite.
+  - **Tank** : une arme et un bouclier, parade automatique, attire les lutins. La même armure que le style normal, avec Protection III (`village.equipement.protection-tank`). Le bouclier reste en main gauche, et l'effet Faiblesse rappelle ses dégâts réduits de 20 %.
+  - **Ambidextre** : deux armes au choix, clic gauche pour la main droite, clic droit pour la main gauche, dégâts entiers des deux côtés. La même armure que le style normal, mais 20 % de dégâts reçus en plus (`combat.deux-armes.degats-recus`) et pas de bouclier. Arc ou arbalète possible.
 - **Le village est protégé** : les joueurs ne posent et ne cassent rien ; les administrateurs construisent hors event. Les lutins cassent seulement les portes, trappes et portillons en bois, et les étals choisis dans `village.etals`. Tout est remis en état à la fin, même après une coupure du serveur.
 - **Les lumières du pack** posées dans le village s'allument pendant le compte à rebours et s'éteignent à la fin. Elles sont trouvées toutes seules. Les vrais pièges à fil restent utilisables.
 
@@ -145,7 +145,7 @@ Pendant l'event du village, le style choisi décide. Sinon, c'est l'objet en mai
 - **Épée, hache, lance ou masse** : clic droit pour frapper de la main gauche, sans recul. Impossible avec une armure en fer, diamant ou netherite.
 - **Autre chose** : jeu normal.
 
-Les lutins visent le joueur qui a la plus grande menace. Les réglages sont dans la section `combat` de `config.yml`.
+Les lutins visent le joueur qui a la plus grande menace. Chacun voit en rouge le nom de ceux qui le visent. Les réglages sont dans la section `combat` de `config.yml`.
 
 ## Statistiques et banc d'essai
 

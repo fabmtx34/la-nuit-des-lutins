@@ -32,6 +32,7 @@ public class CombatRulesTest {
         assert near(threat(50,8,false,3),8) && near(threat(50,8,true,3),24);
         assert threat(-1,8,true,3)==0;
 
+        assert gauge(0,200,336)==0 && gauge(-5,200,336)==0 && gauge(200,200,336)==335 && gauge(100,200,336)==168 && gauge(1,200,336)==16 && gauge(5,0,336)==0;
         assert !ready(59,0,60) && ready(60,0,60) && remaining(20,0,60)==40 && remaining(100,0,60)==0;
     }
 }

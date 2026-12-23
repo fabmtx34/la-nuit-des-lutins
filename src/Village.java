@@ -29,7 +29,7 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
  */
 final class Village implements Listener {
     /** A player taking part: belongings put aside, equipment of the event. */
-    private static final class Participant {
+    static final class Participant {
         VillageEquipement.Choix choice;
         /** Style of the kit held now. */
         VillageEquipement.Style worn;
@@ -50,7 +50,10 @@ final class Village implements Listener {
     private VillageAbri.Zone area;
     private final VillageLumieres lights;
     private final VillageDecor decor;
+    private final VillageEntrainement training;
     private final Map<UUID,Participant> participants=new HashMap<>();
+    /** Equipment prepared by day, or held when leaving a running event: given at the next arrival. */
+    private final Map<UUID,VillageEquipement.Choix> wishes=new HashMap<>();
     /** Items lying around at the bell: they must still be there at the end. */
     private final Set<UUID> lying=new HashSet<>();
     private final BossBar nightBar=BossBar.bossBar(Component.empty(),1,BossBar.Color.PURPLE,BossBar.Overlay.PROGRESS);
@@ -70,6 +73,7 @@ final class Village implements Listener {
         lights=new VillageLumieres(plugin,world,table,clock::running,plugin.getLogger()::info,this::shine);
         decor=new VillageDecor(plugin,world,this::kept,Lutins::fragile,plugin::admin,clock::running);
         Bukkit.getPluginManager().registerEvents(decor,plugin);
+        training=new VillageEntrainement(this,plugin);
         reload();
         // Whatever a crash left broken.
         decor.repair(exit);
@@ -136,10 +140,18 @@ final class Village implements Listener {
     // ---- For the rest of the plugin ----------------------------------------------------------
     Location arrival(){return arrival==null?null:arrival.clone();}
     boolean inWorkshop(Location at){return zone!=null && at.getWorld()==world && zone.contains(at.getX(),at.getY(),at.getZ());}
-    boolean takesPart(Player p){return participants.containsKey(p.getUniqueId());}
+    Location exit(){return exit.clone();}
+    boolean takesPart(Player p){return in(p);}
+    VillageEntrainement training(){return training;}
+    boolean trains(Player p){return training.has(p);}
+    /** In the event or in training. */
+    private Participant who(Player p){
+        var who=participants.get(p.getUniqueId());
+        return who!=null?who:training.who(p.getUniqueId());
+    }
     /** Style of a participant, null for anyone else. */
     VillageEquipement.Style style(Player p){
-        var who=participants.get(p.getUniqueId());
+        var who=who(p);
         return who==null?null:who.choice.style;
     }
     /** Down: waiting in the workshop after a death during a wave. */
@@ -153,6 +165,7 @@ final class Village implements Listener {
     /** Whether elves must leave this player alone: not in the event, in the workshop, or just out of it. */
     boolean sheltered(Player p){
         if(p.getWorld()!=world)return false;
+        if(training.has(p))return inWorkshop(p.getLocation());
         var who=participants.get(p.getUniqueId());
         return who==null || clock.phase()!=VillageHorloge.Phase.VAGUES || inWorkshop(p.getLocation()) || down(p) || Bukkit.getCurrentTick()<who.safeUntil;
     }
@@ -227,6 +240,7 @@ final class Village implements Listener {
         p.sendMessage(Component.text("  Pour arrêter l'event pour tout le monde : clique de nouveau sur la cloche.",GRAY));
     }
     private void start(){
+        stopTraining("La cloche sonne : fin de l'entraînement.");
         int entered=0;
         for(var player:world.getPlayers())if(enter(player))entered++;
         if(entered==0)return;
@@ -253,7 +267,7 @@ final class Village implements Listener {
             return false;
         }
         var who=new Participant();
-        who.choice=base();
+        who.choice=wishes.containsKey(p.getUniqueId())?wishes.get(p.getUniqueId()):base();
         try{
             p.setGameMode(GameMode.ADVENTURE);
             participants.put(p.getUniqueId(),who);
@@ -268,6 +282,29 @@ final class Village implements Listener {
         }
         return true;
     }
+    private void train(Player p){
+        if(clock.running() || in(p) || !p.isOnline() || p.isDead() || p.getWorld()!=world || p.getGameMode()==GameMode.SPECTATOR)return;
+        String missing=problem();
+        if(missing!=null){p.sendMessage(Component.text("L'entraînement n'est pas prêt. Il manque "+missing+".",RED));return;}
+        if(world.getDifficulty()==Difficulty.PEACEFUL){p.sendMessage(Component.text("Pas de lutins en difficulté paisible.",RED));return;}
+        plugin.endPreview(p);
+        p.closeInventory();p.leaveVehicle();p.eject();
+        var who=new Participant();
+        who.choice=choice(p);
+        if(!belongings.store(p)){p.sendMessage(Component.text("Tes affaires n'ont pas pu être mises en sécurité : tu gardes tout, pas d'entraînement.",RED));return;}
+        try{
+            p.setGameMode(GameMode.ADVENTURE);
+            training.join(p,who);
+            refresh(p,who);
+            p.teleport(exit);
+        }catch(RuntimeException e){
+            plugin.getLogger().log(java.util.logging.Level.SEVERE,"Entraînement de "+p.getName(),e);
+            leave(p,true);
+        }
+    }
+    private void stopTraining(String reason){
+        for(var p:List.copyOf(Bukkit.getOnlinePlayers()))if(training.has(p)){p.sendMessage(Component.text(reason,GOLD));leave(p,true);}
+    }
     private VillageEquipement.Choix base(){
         var words=plugin.getConfig().getStringList("village.equipement.base");
         return VillageEquipement.Choix.base(words.isEmpty()?List.of("epee","bouclier"):words,number("equipement.melee-max",2,1,4),number("equipement.distance-max",1,0,2));
@@ -280,10 +317,13 @@ final class Village implements Listener {
     }
     /** Out of the event. The belongings follow at once, or after the respawn of a dead player. */
     private void leave(Player p,boolean travel){
-        var who=participants.remove(p.getUniqueId());
+        var who=who(p);
         if(who==null)return;
+        if(!training.remove(p))participants.remove(p.getUniqueId());
+        wishes.put(p.getUniqueId(),who.choice);
         if(who.bar!=null)p.hideBossBar(who.bar);
         p.hideBossBar(nightBar);
+        weaken(p,false);
         if(p.getOpenInventory().getTopInventory().getHolder() instanceof GiftMenu)p.closeInventory();
         if(!p.isDead())belongings.giveBack(p,travel);
     }
@@ -300,12 +340,13 @@ final class Village implements Listener {
             if(p!=null)leave(p,true);else participants.remove(id);
         }
         for(var id:lying)if(Bukkit.getEntity(id) instanceof Item item)item.setUnlimitedLifetime(false);
-        lying.clear();down.clear();falls.clear();
+        lying.clear();down.clear();falls.clear();wishes.clear();
         decor.repair(exit);
         plugin.getLogger().info("Event du village terminé : "+reason);
     }
     /** Server stop: everyone gets everything back before the game saves the players. */
     void shutdown(){
+        stopTraining("Le serveur s'arrête.");
         for(var id:List.copyOf(participants.keySet())){
             var p=Bukkit.getPlayer(id);
             if(p!=null)leave(p,true);
@@ -314,6 +355,7 @@ final class Village implements Listener {
     }
     void tick(){
         ticks++;
+        if(ticks%20==0)training.second();
         switch(clock.phase()){
             case JOUR -> {if(ticks%20==0)hold(number("heure-jour",6000,0,23999));}
             case COMPTE -> {
@@ -357,6 +399,8 @@ final class Village implements Listener {
             if(!(Bukkit.getPlayer(entry.getKey()) instanceof Player p))continue;
             if(now && p.getOpenInventory().getTopInventory().getHolder() instanceof GiftMenu)p.closeInventory();
             if(!now)arrows(p);
+            else if(entry.getValue().choice.style==VillageEquipement.Style.TANK && plugin.tankDealt()<1)
+                p.sendMessage(Component.text("Tank : accroupis-toi (Maj) et lève le bouclier (clic droit) pour provoquer les lutins proches et protéger les autres.",GOLD));
         }
         if(!now)say(Component.text("Répit : les cadeaux de l'atelier sont ouverts, tier "+plugin.tier()+" (armes en "+VillageEquipement.MATERIAL[VillageEquipement.index(plugin.tier())]+").",GREEN));
     }
@@ -458,7 +502,7 @@ final class Village implements Listener {
 
     // ---- Equipment ---------------------------------------------------------------------------
     /** Gives the kit of the choice, at the current tier. Each item keeps the slot where the player had put it. */
-    private void equip(Player p,Participant who){
+    void equip(Player p,Participant who){
         var inventory=p.getInventory();
         var before=new HashMap<String,Integer>();
         for(int i=0;i<inventory.getSize();i++){String tag=belongings.tag(inventory.getItem(i));if(tag!=null)before.putIfAbsent(tag,i);}
@@ -468,12 +512,18 @@ final class Village implements Listener {
         if(who.worn!=who.choice.style)before.clear();
         who.worn=who.choice.style;
         belongings.clean(p);
-        who.choice.kit(plugin.tier(),number("equipement.masse-palier",4,1,5)).forEach((tag,name)->{
+        boolean tank=who.choice.style==VillageEquipement.Style.TANK;
+        if(tank)before.remove("bouclier");
+        weaken(p,tank && plugin.tankDealt()<1);
+        who.choice.kit(plugin.tier(p),number("equipement.masse-palier",4,1,5)).forEach((tag,name)->{
             var type=Material.matchMaterial(name);
             if(type==null){plugin.getLogger().warning("Objet inconnu du jeu : "+name);return;}
             var stack=belongings.mark(ItemStack.of(type,tag.equals("fleches")?number("equipement.fleches",32,1,64):1),tag);
             var meta=stack.getItemMeta();
-            if(yes("equipement.incassable",true) && type.getMaxDurability()>0)meta.setUnbreakable(true);
+            boolean gauge=tank && tag.equals("bouclier") && plugin.tankDealt()<1;
+            // The wear of the tank's shield shows the recharge of the taunt (src/Combat.java): see worn() below.
+            if(gauge)meta.setEnchantmentGlintOverride(true);
+            else if(yes("equipement.incassable",true) && type.getMaxDurability()>0)meta.setUnbreakable(true);
             meta.lore(List.of(Component.text("Matériel de l'event",GRAY)));
             if(tag.startsWith("melee")){
                 // Its own recharge, not shared with the same weapon in the other hand.
@@ -482,11 +532,42 @@ final class Village implements Listener {
                 recharge.setCooldownGroup(new NamespacedKey(plugin,tag));
                 meta.setUseCooldown(recharge);
             }
+            if(tag.equals("plastron") && who.choice.style==VillageEquipement.Style.AMBIDEXTRE && plugin.twoWeaponsTaken()>1)
+                meta.lore(List.of(Component.text("+"+Math.round(100*(plugin.twoWeaponsTaken()-1))+" % de dégâts reçus (ambidextre)",RED),Component.text("Matériel de l'event",GRAY)));
+            if(tank && ARMOR_TAGS.contains(tag) && number("equipement.protection-tank",3,0,4)>0)
+                meta.addEnchant(org.bukkit.enchantments.Enchantment.PROTECTION,number("equipement.protection-tank",3,0,4),true);
+            if(tank && tag.startsWith("melee") && plugin.tankDealt()<1)
+                meta.lore(List.of(Component.text("−"+Math.round(100*(1-plugin.tankDealt()))+" % de dégâts (tank)",RED),Component.text("Matériel de l'event",GRAY)));
             stack.setItemMeta(meta);
             int slot=before.getOrDefault(tag,who.choice.slot(tag));
             if(inventory.getItem(slot) instanceof ItemStack taken && !taken.isEmpty())slot=inventory.firstEmpty();
             if(slot>=0)inventory.setItem(slot,stack);
         });
+    }
+    private static final Set<String> ARMOR_TAGS=Set.of("casque","plastron","jambieres","bottes");
+    /**
+     * The tank sees its weakness as an effect. The game takes 4 points off each blow, whatever the weapon: they are
+     * given back here, and src/Combat.java takes the real share off the damage.
+     */
+    private void weaken(Player p,boolean on){
+        var key=new NamespacedKey(plugin,"tank");
+        var attack=p.getAttribute(Attribute.ATTACK_DAMAGE);
+        attack.removeModifier(key);
+        p.removePotionEffect(org.bukkit.potion.PotionEffectType.WEAKNESS);
+        if(!on)return;
+        p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.WEAKNESS,org.bukkit.potion.PotionEffect.INFINITE_DURATION,0,false,false,true));
+        attack.addTransientModifier(new org.bukkit.attribute.AttributeModifier(key,4,org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER));
+    }
+    /** The shield of a tank never wears out: its bar tells something else. */
+    @EventHandler(ignoreCancelled=true) public void worn(PlayerItemDamageEvent e){
+        if(style(e.getPlayer())==VillageEquipement.Style.TANK && "bouclier".equals(belongings.tag(e.getItem())))e.setCancelled(true);
+    }
+    /** The shield of the tank stays in its left hand. */
+    private boolean holdsShield(Player p){return style(p)==VillageEquipement.Style.TANK && "bouclier".equals(belongings.tag(p.getInventory().getItemInOffHand()));}
+    @EventHandler(ignoreCancelled=true) public void swap(PlayerSwapHandItemsEvent e){if(holdsShield(e.getPlayer()))e.setCancelled(true);}
+    @EventHandler(ignoreCancelled=true) public void moveShield(InventoryClickEvent e){
+        if(!(e.getWhoClicked() instanceof Player p) || !holdsShield(p))return;
+        if(e.getClick()==ClickType.SWAP_OFFHAND || e.getClickedInventory()==p.getInventory() && e.getSlot()==40)e.setCancelled(true);
     }
     /** Arrows are filled up between two waves. */
     private void arrows(Player p){
@@ -519,26 +600,26 @@ final class Village implements Listener {
         }
         private void style(int slot,String item,VillageEquipement.Style style,VillageEquipement.Choix c,int tier,String... lines){
             var all=new ArrayList<>(List.of(lines));
-            all.add("Armure : "+VillageEquipement.armorName(tier,style));
-            button(slot,item,"Style "+style.label.toLowerCase(Locale.ROOT)+(c.style==style?" (choisi)":""),c.style==style,all.toArray(String[]::new));
+            all.add("Cliquer : voir la fiche du rôle");
+            all.add("Armure : "+VillageEquipement.armorName(tier));
+            button(slot,item,"Rôle "+style.label.toLowerCase(Locale.ROOT)+(c.style==style?" (choisi)":""),c.style==style,all.toArray(String[]::new));
         }
-        void render(Participant who){
+        void render(VillageEquipement.Choix c,Player p){
             inv.clear();
-            int tier=plugin.tier(),mace=number("equipement.masse-palier",4,1,5);
-            var c=who.choice;
+            int tier=plugin.tier(p),mace=number("equipement.masse-palier",4,1,5);
             button(4,"SPRUCE_SAPLING","Tier "+tier+" : armes en "+VillageEquipement.MATERIAL[VillageEquipement.index(tier)],false,
-                "Tout est gratuit et changeable entre deux vagues.","Chaque clic remet ton matériel au tier actuel.");
+                clock.running()?"Tout est gratuit et changeable entre deux vagues.":"Prépare ton équipement : tu le recevras quand la cloche sonnera.","Clique sur un rôle pour voir sa fiche.");
             style(11,"IRON_SWORD",VillageEquipement.Style.NORMAL,c,tier,"Équipement libre : armes, arc, bouclier","La main gauche ne frappe pas");
-            style(13,"SHIELD",VillageEquipement.Style.TANK,c,tier,"Une arme et un bouclier","Pare tout seul, attire les lutins, frappe moins fort","S'accroupir en levant le bouclier : provocation");
-            style(15,"GOLDEN_AXE",VillageEquipement.Style.AMBIDEXTRE,c,tier,"Une arme dans chaque main, au choix","Clic gauche : main droite. Clic droit : main gauche");
+            style(13,"SHIELD",VillageEquipement.Style.TANK,c,tier,"Une arme et un bouclier, armure enchantée Protection","Pare tout seul, attire les lutins, frappe moins fort","Provocation (Maj + clic droit) : les lutins à 8 blocs t'attaquent");
+            style(15,"GOLDEN_AXE",VillageEquipement.Style.AMBIDEXTRE,c,tier,"Une arme dans chaque main, au choix","Arc ou arbalète en plus. Reçoit plus de dégâts, pas de bouclier","Clic gauche : main droite. Clic droit : main gauche");
             boolean free=c.style==VillageEquipement.Style.NORMAL;
             int slot=19;
             for(var a:VillageEquipement.Arme.values()){
                 if(!a.allowed(tier,mace))button(slot,"GRAY_STAINED_GLASS_PANE",a.label,false,"À partir du tier "+mace);
-                else if(c.max(a)==0)button(slot,"GRAY_STAINED_GLASS_PANE",a.label,false,"Style normal seulement");
+                else if(c.max(a)==0)button(slot,"GRAY_STAINED_GLASS_PANE",a.label,false,"Pas d'arme à distance pour le tank");
                 else{
                     int n=c.count(a);
-                    button(slot,a.item(tier),a.label+(n>0?" (prise"+(n>1?" ×"+n:"")+")":""),n>0,"Clic gauche : prendre",free?"Clic droit : rendre":"Remplace la plus ancienne",
+                    button(slot,a.item(tier),a.label+(n>0?" (prise"+(n>1?" ×"+n:"")+")":""),n>0,"Clic gauche : prendre",free || !a.melee?"Clic droit : rendre":"Remplace la plus ancienne",
                         (a.melee?"Armes de mêlée : "+c.melee.size():"Armes à distance : "+c.ranged.size())+" sur "+c.max(a)+(a.melee?"":", flèches comprises"));
                 }
                 slot++;
@@ -547,15 +628,45 @@ final class Village implements Listener {
             else button(31,"GRAY_STAINED_GLASS_PANE","Bouclier",false,c.shield?"Fourni avec le style tank":"Pas de bouclier avec deux armes");
             button(39,"CHEST","Équipement de base",false,"Celui du début de l'event");
             button(41,"BARRIER","Fermer",false);
+            if(clock.running())return;
+            boolean on=training.has(p);
+            button(36,"EXPERIENCE_BOTTLE","Entraînement : tier "+training.tier(),false,"Clic gauche : plus. Clic droit : moins","Armes, armures et force des lutins");
+            button(37,training.role().icon.name(),"Entraînement : "+training.role().label,false,"Clic : changer de lutin");
+            button(38,"ZOMBIE_HEAD","Entraînement : "+training.count()+" lutin"+(training.count()>1?"s":""),false,"De 1 à 5","Prends-en 3 ou plus pour essayer la provocation");
+            button(43,on?"RED_DYE":"LIME_DYE",on?"Arrêter l'entraînement":"M'entraîner",on,on?"Tes affaires te sont rendues":"Essaie ton rôle devant l'atelier, sans mourir",on?"":"Tes affaires sont mises de côté","À plusieurs : les lutins et les réglages sont communs");
         }
     }
     private void openGifts(Player p){
         var who=participants.get(p.getUniqueId());
-        if(who==null){p.sendMessage(Component.text(clock.running()?"Tu ne participes pas à cet event.":"Les cadeaux s'ouvriront quand la cloche aura sonné.",GRAY));return;}
-        if(!shopOpen()){p.sendMessage(Component.text("Les cadeaux ne s'ouvrent qu'entre deux vagues.",GOLD));return;}
+        if(who==null && clock.running()){p.sendMessage(Component.text("Tu ne participes pas à cet event.",GRAY));return;}
+        if(who!=null && !shopOpen()){p.sendMessage(Component.text("Les cadeaux ne s'ouvrent qu'entre deux vagues.",GOLD));return;}
         var menu=new GiftMenu();
-        menu.render(who);
+        menu.render(choice(p),p);
         p.openInventory(menu.inv);
+    }
+    /** Equipment of a participant; by day, the one prepared for the next event. */
+    private VillageEquipement.Choix choice(Player p){
+        var who=who(p);
+        return who!=null?who.choice:wishes.computeIfAbsent(p.getUniqueId(),k->base());
+    }
+    /** By day anyone looks and prepares; during the event, only between two waves and from the workshop. */
+    private boolean mayChoose(Player p){return !clock.running() || in(p) && shopOpen() && inWorkshop(p.getLocation());}
+    private void sheet(Player p,VillageEquipement.Style style){
+        Bukkit.getScheduler().runTask(plugin,()->{
+            if(!p.isOnline() || !mayChoose(p))return;
+            p.closeInventory();
+            VillageFiche.show(p,style,plugin.figures(number("equipement.protection-tank",3,0,4),plugin.tier(p)),choice(p).style==style,()->choose(p,style),()->back(p));
+        });
+    }
+    private void back(Player p){if(p.isOnline() && !p.isDead() && p.getWorld()==world)openGifts(p);}
+    private void choose(Player p,VillageEquipement.Style style){
+        if(!p.isOnline() || p.isDead() || p.getWorld()!=world)return;
+        if(!mayChoose(p)){p.sendMessage(Component.text("Trop tard : on change de rôle entre deux vagues, dans l'atelier.",GOLD));return;}
+        choice(p).change(style);
+        if(who(p) instanceof Participant who){equip(p,who);training.roleChanged(p);}
+        else p.sendMessage(Component.text("Rôle "+style.label.toLowerCase(Locale.ROOT)+" prêt pour le prochain event.",GREEN));
+        p.playSound(p.getLocation(),Sound.ITEM_ARMOR_EQUIP_GENERIC,.8f,1);
+        openGifts(p);
     }
     @EventHandler public void menuDrag(InventoryDragEvent e){
         if(e.getView().getTopInventory().getHolder() instanceof GiftMenu)e.setCancelled(true);
@@ -564,19 +675,33 @@ final class Village implements Listener {
         if(!(e.getView().getTopInventory().getHolder() instanceof GiftMenu menu))return;
         e.setCancelled(true);
         if(!(e.getWhoClicked() instanceof Player p) || !e.isLeftClick() && !e.isRightClick())return;
-        var who=participants.get(p.getUniqueId());
+        var who=who(p);
         int slot=e.getRawSlot();
-        if(who==null || !shopOpen() || !inWorkshop(p.getLocation()) || slot==41){
+        if(!mayChoose(p) || slot==41){
             Bukkit.getScheduler().runTask(plugin,()->{if(p.getOpenInventory().getTopInventory()==menu.inv)p.closeInventory();});
             return;
         }
-        int tier=plugin.tier();
-        var c=who.choice;
-        if(slot==11)c.change(VillageEquipement.Style.NORMAL);
-        else if(slot==13)c.change(VillageEquipement.Style.TANK);
-        else if(slot==15)c.change(VillageEquipement.Style.AMBIDEXTRE);
-        else if(slot==31){if(c.style!=VillageEquipement.Style.NORMAL)return;c.shield=e.isLeftClick();}
-        else if(slot==39)who.choice=base();
+        int tier=plugin.tier(p);
+        var c=choice(p);
+        if(!clock.running() && (slot>=36 && slot<=38 || slot==43)){
+            int step=e.isLeftClick()?1:-1;
+            if(slot==43){
+                Bukkit.getScheduler().runTask(plugin,()->{if(training.has(p))leave(p,true);else train(p);});
+                return;
+            }
+            if(slot==36)training.changeTier(step);else if(slot==37)training.changeType(step);else training.changeCount(step);
+            menu.render(c,p);
+            return;
+        }
+        if(slot==11 || slot==13 || slot==15){
+            sheet(p,slot==11?VillageEquipement.Style.NORMAL:slot==13?VillageEquipement.Style.TANK:VillageEquipement.Style.AMBIDEXTRE);
+            return;
+        }
+        if(slot==31){if(c.style!=VillageEquipement.Style.NORMAL)return;c.shield=e.isLeftClick();}
+        else if(slot==39){
+            c=base();
+            if(who!=null)who.choice=c;else wishes.put(p.getUniqueId(),c);
+        }
         else if(slot>=19 && slot<19+VillageEquipement.Arme.values().length){
             var a=VillageEquipement.Arme.values()[slot-19];
             if(!a.allowed(tier,number("equipement.masse-palier",4,1,5)))return;
@@ -584,8 +709,8 @@ final class Village implements Listener {
             if(e.isLeftClick())c.take(a);
             else if(!c.giveBack(a))return;
         }else return;
-        equip(p,who);
-        menu.render(who);
+        if(who!=null)equip(p,who);
+        menu.render(c,p);
         p.playSound(p.getLocation(),Sound.ITEM_ARMOR_EQUIP_GENERIC,.8f,1);
     }
 
@@ -616,7 +741,7 @@ final class Village implements Listener {
             }
         }
         // Chests, shelves, pots...: nothing of the event may be stored, nothing may be taken. Doors stay usable.
-        if(participants.containsKey(p.getUniqueId()) && e.getAction()==Action.RIGHT_CLICK_BLOCK && b.getType().isInteractable() && !opens(b.getType()))
+        if(in(p) && e.getAction()==Action.RIGHT_CLICK_BLOCK && b.getType().isInteractable() && !opens(b.getType()))
             e.setUseInteractedBlock(Event.Result.DENY);
     }
     private static boolean opens(Material m){
@@ -644,11 +769,18 @@ final class Village implements Listener {
     }
 
     // ---- Death, arrivals, departures -----------------------------------------------------------
-    private boolean in(Entity e){return participants.containsKey(e.getUniqueId());}
+    private boolean in(Entity e){return participants.containsKey(e.getUniqueId()) || training.has(e);}
     @EventHandler(priority=EventPriority.HIGH)
     public void death(PlayerDeathEvent e){
         var p=e.getEntity();
         if(!in(p))return;
+        if(training.has(p)){
+            // Out of the world or killed by a command: the belongings come back after the respawn.
+            if(!e.getKeepInventory())for(var stack:e.getDrops())if(!belongings.marked(stack))e.getItemsToKeep().add(stack);
+            e.getDrops().clear();e.setDroppedExp(0);
+            leave(p,true);
+            return;
+        }
         // The kit comes back after the respawn, each item in its slot.
         var places=new HashMap<String,Integer>();
         for(int i=0;i<p.getInventory().getSize();i++){String tag=belongings.tag(p.getInventory().getItem(i));if(tag!=null)places.putIfAbsent(tag,i);}
@@ -731,7 +863,7 @@ final class Village implements Listener {
 
     // ---- Workshop ------------------------------------------------------------------------------
     private static Entity author(Entity e){return e instanceof Projectile p && p.getShooter() instanceof Entity s?s:e;}
-    private boolean firing(Player p){return in(p) && plugin.waveRunning() && (inWorkshop(p.getLocation()) || down(p));}
+    private boolean firing(Player p){return in(p) && (plugin.waveRunning() || training.has(p)) && (inWorkshop(p.getLocation()) || down(p));}
     @EventHandler(ignoreCancelled=true,priority=EventPriority.LOW)
     public void harm(EntityDamageEvent e){
         if(e.getEntity().getWorld()!=world)return;
