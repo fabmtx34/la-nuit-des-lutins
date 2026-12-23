@@ -31,3 +31,50 @@ administrateurs: []
 #   taille-vagues: [1.5, 1.25, 1, 1, 1]        # multiplicateur de l'effectif, tiers 1 à 5
 #   part-horde: [0.25, 0.5, 0.75, 1]           # part de la horde de référence, 1 à 4 joueurs
 #   plafond: [2, 4, 6, 8]                      # places en même temps, 1 à 4 joueurs
+#
+# Event du village : une cloche, un atelier sûr, des vagues la nuit. Désactivé par défaut (redémarrer après l'avoir activé).
+# Au clic sur la cloche, les affaires des joueurs sont mises de côté sur le disque (dossier village/affaires), puis rendues.
+# Positions : 'x y z', ou 'x y z yaw pitch'. En jeu : /lutins village point <nom>.
+village:
+  actif: false
+  # Secondes entre la cloche et la première vague : la nuit tombe pendant ce temps.
+  compte-a-rebours: 45
+  # Heures du monde (0 à 23999) et durée du retour au jour, en secondes.
+  heure-jour: 6000
+  heure-nuit: 18000
+  retour-jour: 10
+  # L'event finit après le dernier boss. true : après chaque boss. Sans joueur, il finit après ce nombre de secondes.
+  fin-apres-boss: false
+  fin-sans-joueur: 60
+  # Les lutins ne cassent aucun bloc du monde. L'atelier est protégé dans tous les cas.
+  decor-protege: true
+  # false : la faim ne baisse pas pendant l'event.
+  faim: false
+  # Zone sûre (deux coins), arrivée et réapparition à l'intérieur, sortie devant la porte.
+  atelier:
+    coin1: ''
+    coin2: ''
+    arrivee: ''
+    sortie: ''
+    # Pendant une vague : secondes tranquilles, puis compte à rebours avant la sortie automatique, et protection dehors.
+    protection: 5
+    delai: 15
+    protection-sortie: 3
+  # Bloc de la cloche (ou deux coins si elle est faite de plusieurs blocs). Vide : toute cloche du monde.
+  cloche:
+    coin1: ''
+    coin2: ''
+  # Blocs qui ouvrent le choix de l'équipement. Vide : tous les blocs cadeaux du pack dans l'atelier.
+  cadeaux: []
+  equipement:
+    # Kit du départ et après une mort : epee, hache, lance, masse, arc, arbalete, bouclier, legere.
+    base: [epee, bouclier]
+    melee-max: 2
+    distance-max: 1
+    masse-palier: 4
+    fleches: 32
+    incassable: true
+  # Lumières de village/lumieres.yml changées à chaque tick (20 par seconde).
+  lumieres-par-tick: 64
+  # Jours pendant lesquels une copie des affaires déjà rendues est gardée.
+  copies-jours: 30
