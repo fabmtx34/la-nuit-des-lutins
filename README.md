@@ -126,6 +126,8 @@ Une cloche, un village, une nuit de défense.
 - **Les lumières du pack** posées dans le village s'allument pendant le compte à rebours et s'éteignent à la fin. Elles sont trouvées toutes seules. Les vrais pièges à fil restent utilisables.
 
 Mise en place : `/lutins village point <arrivee|sortie|atelier1|atelier2|cloche1|cloche2|cadeau>`, puis `/lutins village etat`.
+Pour sortir : `/hub`, ou cliquer de nouveau sur la cloche. Le message propose de quitter seul, ou d'arrêter l'event pour tous (administrateurs, ou joueur seul).
+
 Autres commandes : `/lutins village lancer`, `/lutins village arreter`.
 
 ### Lumières de Noël

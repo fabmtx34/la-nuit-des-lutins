@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.*;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.title.Title;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
@@ -152,7 +153,7 @@ final class Village implements Listener {
     // ---- Course of the event -----------------------------------------------------------------
     private void ring(Player p){
         if(clock.phase()!=VillageHorloge.Phase.JOUR){
-            if(clock.running())p.sendMessage(Component.text("La cloche a déjà sonné : l'event est en cours.",GRAY));
+            if(clock.running())offerExit(p,"L'event est en cours.");
             return;
         }
         String missing=problem();
@@ -162,6 +163,16 @@ final class Village implements Listener {
         start();
         if(!clock.running())p.sendMessage(Component.text("Personne ne peut participer : l'event ne démarre pas.",RED));
     }
+    /** The ways out, to click in the chat: leave alone, or stop for everyone (administrators, or the only participant). */
+    private void offerExit(Player p,String title){
+        p.sendMessage(Component.text(title,GOLD));
+        p.sendMessage(Component.text("  [Quitter l'event]",GREEN).clickEvent(ClickEvent.runCommand("/hub"))
+            .append(Component.text(" retour au hub avec tes affaires (ou /hub)",GRAY)));
+        if(mayStop(p))p.sendMessage(Component.text("  [Arrêter l'event]",RED).clickEvent(ClickEvent.callback(who->{
+                if(who instanceof Player one && clock.running() && mayStop(one))finish("L'event est arrêté par "+one.getName()+".");
+            })).append(Component.text(" pour tout le monde, le jour revient",GRAY)));
+    }
+    private boolean mayStop(Player p){return plugin.admin(p) || participants.size()==1 && participants.containsKey(p.getUniqueId());}
     private void start(){
         int entered=0;
         for(var player:world.getPlayers())if(enter(player))entered++;
@@ -174,6 +185,7 @@ final class Village implements Listener {
         for(var item:world.getEntitiesByClass(Item.class))if(!item.isUnlimitedLifetime()){item.setUnlimitedLifetime(true);lying.add(item.getUniqueId());}
         world.playSound(arrival,Sound.BLOCK_BELL_USE,2,.7f);
         say(Component.text("La cloche a sonné ! La nuit tombe... Choisissez votre équipement dans les cadeaux de l'atelier.",GOLD));
+        for(var id:participants.keySet())if(Bukkit.getPlayer(id) instanceof Player p)offerExit(p,"Pour sortir (ou clique de nouveau sur la cloche) :");
         showNight();
         plugin.getLogger().info("Event du village : départ avec "+entered+" joueur(s), vagues dans "+seconds+" s");
     }
