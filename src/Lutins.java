@@ -149,6 +149,9 @@ public final class Lutins extends JavaPlugin implements Listener {
     /** Automated test bench in a separate flat world (src/Banc.java). */
     Banc banc;
     private DecoJeu deco;
+    /** Village event (src/Village*.java): null unless village.actif. The belongings outlive it while something is owed. */
+    Village village;
+    private VillageAffaires villageBelongings;
     private String url;
     private byte[] hash;
     private final UUID packId=UUID.fromString("33c37ca5-e132-4c64-b180-46108b795444");
@@ -185,9 +188,51 @@ public final class Lutins extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this,this::behaviours,20,20);
         Bukkit.getScheduler().runTaskTimer(this,this::display,20,20);
         Bukkit.getScheduler().runTaskTimer(this,this::saveStats,100,100);
+        startVillage();
         getLogger().info("Lutins actifs sur "+world.getName()+" | Pack "+url+" | "+progression.label()
             +" | Record "+Progression.label(progression.record()));
     }
+    // ---- Village event: everything the plugin lends to src/Village.java --------------------------------
+    private void startVillage(){
+        boolean on=getConfig().getBoolean("village.actif",false);
+        if(!on && VillageDecor.pending(this))new VillageDecor(this,world,b->false,Lutins::fragile,this::admin,()->false).repair(null);
+        if(!on && !new File(getDataFolder(),"village/affaires").isDirectory())return;
+        villageBelongings=new VillageAffaires(this,p->village!=null && village.takesPart(p));
+        if(!on && !villageBelongings.anyOwed()){villageBelongings=null;return;}
+        Bukkit.getPluginManager().registerEvents(villageBelongings,this);
+        Bukkit.getScheduler().runTaskTimer(this,villageBelongings::second,20,20);
+        if(!on){getLogger().warning("Event du village désactivé, mais des affaires restent à rendre : elles le seront à la connexion des joueurs.");return;}
+        village=new Village(this,world,villageBelongings,villageLights());
+        Bukkit.getPluginManager().registerEvents(village,this);
+        Bukkit.getScheduler().runTaskTimer(this,village::tick,1,1);
+    }
+    /** Which blocks are lights: village/lumieres.json, until the table of the pack is plugged in here. */
+    private VillageLumieres.Table villageLights(){
+        var file=new File(getDataFolder(),"village/lumieres.json");
+        if(!file.isFile())return VillageLumieres.NONE;
+        try(var in=new InputStreamReader(new FileInputStream(file),java.nio.charset.StandardCharsets.UTF_8)){return VillageLumieres.read(in);}
+        catch(IOException | RuntimeException e){getLogger().warning("Table des lumières illisible : "+e);return VillageLumieres.NONE;}
+    }
+    /** Why the waves cannot start, or null. */
+    String cannotStart(){
+        if(!clock.enabled)return "Les vagues sont arrêtées ou en pause : relance-les avec /lutins.";
+        return canSpawn()?null:"Il faut les apparitions actives et une difficulté non paisible.";
+    }
+    int tier(){return progression.tier();}
+    boolean waveRunning(){return clock.active();}
+    void startFirstWave(){startWave(null);}
+    void stopWave(){
+        if(clock.active())report("interrompue par la fin de l'event avec "+members.size()+" survivant(s)");
+        retreat();
+    }
+    void restartProgression(){progression.select(0);saveProgression();}
+    List<Mob> waveElves(){
+        var elves=new ArrayList<Mob>();
+        for(var id:members)if(Bukkit.getEntity(id) instanceof Mob m)elves.add(m);
+        return elves;
+    }
+    void endPreview(Player p){clearPreview(previews.get(p.getUniqueId()));}
+    boolean adminMenu(Inventory inventory){return inventory.getHolder() instanceof AdminMenu;}
     /** Monde des lutins : déjà chargé, sinon créé (ou rechargé depuis le disque) à partir de monde-graine. Fait avant tout le reste du démarrage. */
     private World loadWorld(String name){
         World found=Bukkit.getWorld(name);
@@ -201,6 +246,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     }
     /** Point d'arrivée dans le monde des lutins : « arrivee » de config.yml, sinon le point d'apparition du monde. */
     private Location arrival(){
+        if(village!=null && village.arrival()!=null)return village.arrival();
         var c=getConfig().getConfigurationSection("arrivee");
         if(c==null||!c.isSet("x"))return world.getSpawnLocation();
         double y=c.isSet("y")?c.getDouble("y"):world.getHighestBlockYAt((int)Math.floor(c.getDouble("x")),(int)Math.floor(c.getDouble("z")))+1;
@@ -258,6 +304,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         url="http://"+ip+":"+port+"/lutins.zip";
     }
     @Override public void onDisable(){
+        if(village!=null)village.shutdown();
         for(var session:List.copyOf(previews.values()))clearPreview(session);
         if(banc!=null)banc.shutdown();
         for(var p:Bukkit.getOnlinePlayers())if(p.getOpenInventory().getTopInventory().getHolder() instanceof AdminMenu)p.closeInventory();
@@ -394,6 +441,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         return result.append(shift(-x-92)).build();
     }
     private void display(){
+        if(village!=null && !village.showsPanel())return;
         Component panel=null;
         boolean targets=canSpawn() && world.getPlayers().stream().anyMatch(this::eligible);
         for(var p:world.getPlayers()){
@@ -428,6 +476,8 @@ public final class Lutins extends JavaPlugin implements Listener {
             choices.add("on");choices.add("off");
         }else if(args.length==2 && args[0].equalsIgnoreCase("blocs") && sender instanceof Player p && admin(p)){
             choices.addAll(deco.completer(args));
+        }else if(village!=null && args.length>=2 && args.length<=3 && args[0].equalsIgnoreCase("village") && (!(sender instanceof Player p) || admin(p))){
+            if(args.length==2)choices.addAll(Village.COMMANDS);else if(args[1].equalsIgnoreCase("point"))choices.addAll(Village.POINTS);
         }else if(args.length==2 && args[0].equalsIgnoreCase("banc")){
             choices.addAll(Banc.COMMANDS);
         }
@@ -440,6 +490,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         clock.rest=Math.clamp(getConfig().getInt("intervalle",120),15,900);
         clock.duration=Math.clamp(getConfig().getInt("duree-max",90),30,300);
         applyProgression();
+        if(village!=null)village.reload();
         getLogger().info("Réglages rechargés.");
     }
     /** Valeurs en vigueur (celles du fichier, sinon celles du jeu), pour la page d'administration du serveur. */
@@ -488,6 +539,11 @@ public final class Lutins extends JavaPlugin implements Listener {
             return true;
         }
         if(args[0].equalsIgnoreCase("blocs")){deco.commande(sender,args);return true;}
+        if(village!=null && args[0].equalsIgnoreCase("village")){
+            if(sender instanceof Player player && !admin(player))sender.sendMessage("Accès réservé aux administrateurs des lutins.");
+            else village.command(sender,Arrays.copyOfRange(args,1,args.length));
+            return true;
+        }
         if(args[0].equalsIgnoreCase("banc")){
             if(sender instanceof Player player && !admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}
             if(banc==null)banc=new Banc(this);
@@ -529,6 +585,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             sender.sendMessage("/lutins hud [on|off] : afficher ou masquer le tableau des lutins pour toi");
         }
         sender.sendMessage("/lutins recharger : relire config.yml (sauf le choix du monde)");
+        if(village!=null)sender.sendMessage("/lutins village [etat|lancer|arreter|point] : event du village");
         sender.sendMessage("PV et dégâts des lutins : page d'administration web");
     }
     @EventHandler(ignoreCancelled=true,priority=EventPriority.HIGH)
@@ -993,7 +1050,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         UUID id=e.getUniqueId();
         specials.remove(id);lastThrow.remove(id);
     }
-    private static boolean fragile(Material m){
+    static boolean fragile(Material m){
         if(m.isAir() || !m.isBlock())return false;
         if(Tag.PLANKS.isTagged(m) || Tag.LOGS.isTagged(m) || Tag.WOODEN_DOORS.isTagged(m) || Tag.WOODEN_TRAPDOORS.isTagged(m)
             || Tag.WOODEN_FENCES.isTagged(m) || Tag.FENCE_GATES.isTagged(m) || Tag.WOOL.isTagged(m) || Tag.WOODEN_SLABS.isTagged(m)
@@ -1005,6 +1062,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         for(int x=-radius;x<=radius;x++)for(int y=-radius;y<=radius;y++)for(int z=-radius;z<=radius;z++){
             if(x*x+y*y+z*z>radius*radius+1)continue;
             var block=center.getBlock().getRelative(x,y,z);
+            if(village!=null && village.guards(block)){village.smash(block);continue;}
             if(fragile(block.getType()))block.breakNaturally();
         }
     }
@@ -1046,6 +1104,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         var p=e.getEntity();
         if(!(p.getShooter() instanceof Mob shooter))return;
         var r=role(shooter);
+        if(village!=null && r!=null && !preview(shooter) && village.inWorkshop(p.getLocation())){p.remove();return;}
         double damage=shooter.getPersistentDataContainer().getOrDefault(damageKey,PersistentDataType.DOUBLE,2.0);
         if(p instanceof ThrownPotion potion && r==Role.GLACE){
             var harm=potion.getPersistentDataContainer().get(iceHarmKey,PersistentDataType.DOUBLE);
@@ -1145,8 +1204,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         var front=m.getLocation().add(dir.normalize().multiply(.9)).getBlock();
         for(int dy=0;dy<3;dy++){
             var block=front.getRelative(0,dy,0);
-            if(!fragile(block.getType()))continue;
-            block.breakNaturally();
+            boolean guarded=village!=null && village.guards(block);
+            if(guarded?!village.smash(block):!fragile(block.getType()))continue;
+            if(!guarded)block.breakNaturally();
             block.getWorld().playSound(block.getLocation(),Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR,.8f,1f);
             return;
         }
@@ -1166,6 +1226,7 @@ public final class Lutins extends JavaPlugin implements Listener {
                 if(feet.isPassable() && feet.getRelative(0,1,0).isPassable() && feet.getRelative(0,-1,0).getType().isSolid()){
                     boolean auto=members.contains(santa.getUniqueId());
                     var recruitPosition=feet.getLocation().add(.5,0,.5);
+                    if(village!=null && village.noSpawn(recruitPosition))break;
                     boolean created=banc!=null && banc.elf(santa)?banc.summon(santa,recruitPosition)
                         :preview(santa)?previewReinforcement(santa,recruitPosition):spawn(recruitPosition,Role.COUREUR,santa.getTarget() instanceof Player p?p:null,auto);
                     if(created){
@@ -1189,6 +1250,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             if(!world.isChunkLoaded(x>>4,z>>4))continue;
             var ground=world.getHighestBlockAt(x,z,HeightMap.MOTION_BLOCKING_NO_LEAVES);
             var pos=ground.getLocation().add(.5,1,.5);
+            if(village!=null && village.noSpawn(pos))continue;
             if(!ground.getType().isSolid() || Math.abs(pos.getY()-p.getY())>16 || !world.getWorldBorder().isInside(pos)
                 || !world.getNearbyPlayers(pos,16).isEmpty())continue;
             boolean ok=true;
@@ -1230,7 +1292,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     private final Map<String,Integer> waveLost=new TreeMap<>();
     private boolean eligible(Player p){
         return p.getWorld()==world && !previews.containsKey(p.getUniqueId()) && ready.contains(p.getUniqueId()) && !p.isDead()
-            && (p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE);
+            && (p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE)
+            && (village==null || village.fights(p));
     }
     private boolean canSpawn(){
         return world.getDifficulty()!=Difficulty.PEACEFUL && Boolean.TRUE.equals(world.getGameRuleValue(GameRules.SPAWN_MOBS));
@@ -1263,11 +1326,13 @@ public final class Lutins extends JavaPlugin implements Listener {
                 if(waveKilled>0){
                     report("réussie");
                     int tier=progression.tier();
+                    boolean bossWave=progression.boss(),last=progression.index()==Progression.LAST;
                     progression.win();
                     saveProgression();
                     if(progression.tier()>tier)announce("Tier "+tier+" terminé ! Tier "+progression.tier()+" débloqué.");
                     announce("Vague réussie"+(lost>0?" ("+lost+" lutin(s) disparu(s) sans combat)":"")
                         +". Prochaine : "+progression.label()+" dans "+clock.rest+" s.");
+                    if(village!=null)village.won(bossWave,last);
                 }else{
                     report("terminée sans combat");
                     announce("Les lutins ont disparu sans combat. "+progression.label()+" recommence dans "+clock.rest+" s.");
@@ -1511,7 +1576,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(e instanceof Player p)return p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE;
         return banc!=null && banc.bot(e);
     }
-    private boolean admin(Player p){
+    boolean admin(Player p){
         return p.hasPermission("lutins.admin") || getConfig().getStringList("administrateurs").contains(p.getUniqueId().toString());
     }
     private void persist(){
@@ -1581,7 +1646,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             getLogger().info("Test "+player.getName()+" : "+sourceName+" - "+decimal(damage)+" PV bloqués");
         }
     }
-    private boolean preview(Entity e){
+    boolean preview(Entity e){
         return "apercu".equals(e.getPersistentDataContainer().get(waveKey,PersistentDataType.STRING));
     }
     /** A free spot for an elf near a position: two passable blocks above a solid one. */
