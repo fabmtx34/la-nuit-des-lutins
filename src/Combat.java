@@ -266,7 +266,7 @@ final class Combat implements Listener {
         boolean spear=e.getItem()!=null && e.getItem().getType().name().endsWith("_SPEAR");
         if(e.getHand()!=EquipmentSlot.OFF_HAND && !spear)return;
         var p=e.getPlayer();
-        if(!twoWeapons(p))return;
+        if(!twoWeapons(p) || plugin.eats(p))return;
         // The right click strikes: an axe must not strip logs nor scrape copper.
         // Nor must a spear start its charge.
         if(action==Action.RIGHT_CLICK_BLOCK || spear)e.setUseItemInHand(Event.Result.DENY);
@@ -276,7 +276,7 @@ final class Combat implements Listener {
     public void offhandClick(PlayerInteractEntityEvent e){
         if(e.getHand()!=EquipmentSlot.OFF_HAND || plugin.role(e.getRightClicked())==null)return;
         var p=e.getPlayer();
-        if(twoWeapons(p))strike(p);
+        if(twoWeapons(p) && !plugin.eats(p))strike(p);
     }
 
     private void strike(Player p){
@@ -447,7 +447,7 @@ final class Combat implements Listener {
             aimedAt(p,mobs,fighting(p));
             if(!fighting(p)){s.raised=false;continue;}
             boolean raised=p.isSneaking() && p.isHandRaised() && p.getActiveItem().getType()==Material.SHIELD;
-            if(raised && !s.raised && now()>=s.tauntReady && tank(p))taunt(p,s);
+            if(raised && !s.raised && !plugin.eats(p) && now()>=s.tauntReady && tank(p))taunt(p,s);
             s.raised=raised;
             if(show(p,s,mobs))shown.add(p.getUniqueId());
         }

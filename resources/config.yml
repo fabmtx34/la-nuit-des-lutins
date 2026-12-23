@@ -88,6 +88,27 @@ village:
     protection-tank: 3
     fleches: 32
     incassable: true
+  # Pendant l'event, clic droit maintenu sur un gâteau ou sur la nourriture d'un étal (zones « etals ») : la vie remonte.
+  # Relâcher ou viser ailleurs arrête le soin et perd le reste de la part. Parts communes à tous, remises à chaque tier.
+  repas:
+    actif: true
+    # Vitesse de marche en mangeant (1 : normale).
+    vitesse: 0.4
+    # Panneaux de la carte où le plugin écrit ce que rend l'aliment et ce qui reste, une ligne par panneau : aliment x y z
+    # (gateau, boulangerie, marrons, plat, boissons ou courges). L'aliment le plus proche, à 5 blocs au plus, est le sien.
+    panneaux: []
+    # Fours, fumoirs et chaudrons d'eau des maisons où l'on peut aussi manger, une ligne chacun : x y z. Jamais dans l'atelier.
+    maisons: []
+    maisons-parts: 2
+    # Part de l'étal cassée, parmi les blocs que les lutins peuvent casser, à partir de laquelle sa nourriture est perdue
+    # jusqu'à la réparation. 0 : jamais.
+    etal-perdu: 0.25
+    # Par part : cœurs rendus et secondes. Un gâteau a ses propres parts (7 au plus), les autres sont comptées par étal.
+    gateau: {coeurs: 2, secondes: 2, parts: 7}
+    boulangerie: {coeurs: 3, secondes: 3, parts: 6}   # fumoir
+    marrons: {coeurs: 4, secondes: 4, parts: 6}       # four
+    boissons: {coeurs: 1, secondes: 1, parts: 6}      # chaudron d'eau, enlève aussi le ralentissement
+    courges: {coeurs: 1, secondes: 1, parts: 10}      # melon
   # Lumières du village allumées ou éteintes à chaque tick (20 par seconde).
   lumieres-par-tick: 64
   # Lumière diffusée autour des boules allumées, de 0 (aucune) à 15. Retirée à la fin de l'event.

@@ -1337,6 +1337,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     VillageFiche.Chiffres figures(int protection,int tier){return combat.figures(protection,tier);}
     double twoWeaponsTaken(){return combat==null?1:combat.twoWeaponsTaken();}
     double tankDealt(){return combat==null?1:combat.tankDealt();}
+    /** Eating at a stall: the right button is for the food. */
+    boolean eats(Player p){return village!=null && village.eats(p);}
     VillageEquipement.Style style(Player p){return village==null?null:village.style(p);}
     /** A parried blow counts as a blocked blow in the measures of the wave. */
     void parried(Role r,Player p,double damage){

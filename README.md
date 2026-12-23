@@ -145,7 +145,9 @@ Pendant l'event du village, le style choisi décide. Sinon, c'est l'objet en mai
 - **Épée, hache, lance ou masse** : clic droit pour frapper de la main gauche, sans recul. Impossible avec une armure en fer, diamant ou netherite.
 - **Autre chose** : jeu normal.
 
-Les lutins visent le joueur qui a la plus grande menace. Chacun voit en rouge le nom de ceux qui le visent. Les réglages sont dans la section `combat` de `config.yml`.
+Les lutins visent le joueur qui a la plus grande menace. Chacun voit en rouge le nom de ceux qui le visent.
+
+Pendant l'event, rester appuyé sur le clic droit devant un gâteau ou la nourriture d'un étal (fumoir, four, chaudron d'eau, melon) rend un cœur par seconde, en marchant lentement. Relâcher ou regarder ailleurs perd le reste de la part. Les parts sont communes, limitées, et reviennent à chaque tier ; un étal cassé au quart n'a plus rien à donner. Le plugin écrit sur les panneaux de la carte listés dans `village.repas.panneaux` ce que rend l'aliment voisin et ce qui reste. Les fours, fumoirs et chaudrons des maisons listés dans `village.repas.maisons` marchent aussi, avec moins de parts. Réglages : `village.repas`. Les réglages sont dans la section `combat` de `config.yml`.
 
 ## Statistiques et banc d'essai
 

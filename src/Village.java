@@ -51,6 +51,9 @@ final class Village implements Listener {
     private final VillageLumieres lights;
     private final VillageDecor decor;
     private final VillageEntrainement training;
+    private final VillageRepas meals;
+    /** Tier the stalls were last filled for. */
+    private int served;
     private final Map<UUID,Participant> participants=new HashMap<>();
     /** Equipment prepared by day, or held when leaving a running event: given at the next arrival. */
     private final Map<UUID,VillageEquipement.Choix> wishes=new HashMap<>();
@@ -74,6 +77,7 @@ final class Village implements Listener {
         decor=new VillageDecor(plugin,world,this::kept,Lutins::fragile,plugin::admin,clock::running);
         Bukkit.getPluginManager().registerEvents(decor,plugin);
         training=new VillageEntrainement(this,plugin);
+        meals=new VillageRepas(plugin,world,decor,this::inWorkshop);
         reload();
         // Whatever a crash left broken.
         decor.repair(exit);
@@ -126,6 +130,7 @@ final class Village implements Listener {
         decor.stalls(stalls);
         area=box("zone");ground=null;
         if(area==null && arrival!=null)area=VillageAbri.Zone.of(arrival.getX()-96,world.getMinHeight(),arrival.getZ()-96,arrival.getX()+96,world.getMaxHeight(),arrival.getZ()+96);
+        meals.reload();
         lights.find(area,bell==null?arrival:new Location(world,bell.x1(),bell.y1(),bell.z1()));
         belongings.purge(number("copies-jours",30,1,3650));
     }
@@ -144,6 +149,7 @@ final class Village implements Listener {
     boolean takesPart(Player p){return in(p);}
     VillageEntrainement training(){return training;}
     boolean trains(Player p){return training.has(p);}
+    boolean eats(Player p){return meals.eats(p);}
     /** In the event or in training. */
     private Participant who(Player p){
         var who=participants.get(p.getUniqueId());
@@ -246,12 +252,14 @@ final class Village implements Listener {
         if(entered==0)return;
         int seconds=number("compte-a-rebours",45,5,600);
         clock.ring(seconds);rungAt=Bukkit.getCurrentTick();
+        served=plugin.tier();
         firstWave=true;waveBefore=false;alone=0;
         hourBefore=world.getTime();
         lights.turn(true,seconds*20);
         for(var item:world.getEntitiesByClass(Item.class))if(!item.isUnlimitedLifetime()){item.setUnlimitedLifetime(true);lying.add(item.getUniqueId());}
         world.playSound(arrival,Sound.BLOCK_BELL_USE,2,.7f);
         say(Component.text("La cloche a sonné ! La nuit tombe... Choisissez votre équipement dans les cadeaux de l'atelier.",GOLD));
+        if(plugin.getConfig().getBoolean("village.repas.actif",true))say(Component.text("Blessé ? Reste appuyé sur le clic droit devant un gâteau ou la nourriture d'un étal pour reprendre des cœurs.",GREEN));
         for(var id:participants.keySet())if(Bukkit.getPlayer(id) instanceof Player p)offerExit(p,"Pour sortir :");
         showNight();
         plugin.getLogger().info("Event du village : départ avec "+entered+" joueur(s), vagues dans "+seconds+" s");
@@ -324,6 +332,7 @@ final class Village implements Listener {
         if(who.bar!=null)p.hideBossBar(who.bar);
         p.hideBossBar(nightBar);
         weaken(p,false);
+        meals.stop(p.getUniqueId());
         if(p.getOpenInventory().getTopInventory().getHolder() instanceof GiftMenu)p.closeInventory();
         if(!p.isDead())belongings.giveBack(p,travel);
     }
@@ -341,6 +350,7 @@ final class Village implements Listener {
         }
         for(var id:lying)if(Bukkit.getEntity(id) instanceof Item item)item.setUnlimitedLifetime(false);
         lying.clear();down.clear();falls.clear();wishes.clear();
+        meals.clear();
         decor.repair(exit);
         plugin.getLogger().info("Event du village terminé : "+reason);
     }
@@ -351,6 +361,7 @@ final class Village implements Listener {
             var p=Bukkit.getPlayer(id);
             if(p!=null)leave(p,true);
         }
+        meals.clear();
         if(clock.running())decor.repair(exit);
     }
     void tick(){
@@ -378,6 +389,15 @@ final class Village implements Listener {
             waves();
             if(ticks%5==0){guard();fallen();shelters();}
         }
+        if(clock.running()){
+            meals.tick();
+            if(served!=plugin.tier()){
+                served=plugin.tier();
+                meals.refill();
+                if(plugin.getConfig().getBoolean("village.repas.actif",true))say(Component.text("Les étals sont de nouveau garnis, sauf ceux qui sont trop abîmés.",GREEN));
+            }
+        }
+        if(ticks%(clock.running()?10:20)==0)meals.write(clock.running());
         if(clock.running() && ticks%20==0)crowd();
         lights.tick(number("lumieres-par-tick",64,1,4096));
     }
@@ -740,6 +760,7 @@ final class Village implements Listener {
                 return;
             }
         }
+        if(e.getAction()==Action.RIGHT_CLICK_BLOCK && participants.containsKey(p.getUniqueId()) && !down(p) && meals.click(p,b,e))return;
         // Chests, shelves, pots...: nothing of the event may be stored, nothing may be taken. Doors stay usable.
         if(in(p) && e.getAction()==Action.RIGHT_CLICK_BLOCK && b.getType().isInteractable() && !opens(b.getType()))
             e.setUseInteractedBlock(Event.Result.DENY);

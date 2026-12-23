@@ -54,6 +54,26 @@ final class VillageDecor implements Listener {
     /** A crash left broken blocks: to repair even if the event has been switched off since. */
     static boolean pending(JavaPlugin plugin){return java.nio.file.Files.exists(file(plugin));}
     void stalls(List<VillageAbri.Zone> stalls){this.stalls=List.copyOf(stalls);}
+    /** Number of the stall this block belongs to, or -1. */
+    int stall(Block b){
+        for(int i=0;i<stalls.size();i++)if(stalls.get(i).contains(b.getX(),b.getY(),b.getZ()))return i;
+        return -1;
+    }
+    /** Too much of this stall is broken, among what the elves can break there. */
+    boolean wrecked(int stall,double share){
+        if(broken()==0)return false;
+        var z=stalls.get(stall);
+        int gone=0,whole=0;
+        for(var e:book.entries()){
+            if(!z.contains(e.x(),e.y(),e.z()) || !world.getBlockAt(e.x(),e.y(),e.z()).getType().isAir())continue;
+            var was=Bukkit.createBlockData(e.data()).getMaterial();
+            if(door(was) || fragile.test(was))gone++;
+        }
+        if(gone==0)return false;
+        for(int x=(int)z.x1();x<=z.x2();x++)for(int y=(int)z.y1();y<=z.y2();y++)for(int c=(int)z.z1();c<=z.z2();c++)
+            if(breakable(world.getBlockAt(x,y,c)))whole++;
+        return VillageRepas.wrecked(gone,gone+whole,share);
+    }
     int broken(){return book==null?0:book.entries().size();}
 
     // ---- Breaking ------------------------------------------------------------------------------
@@ -95,6 +115,15 @@ final class VillageDecor implements Listener {
             plugin.getLogger().log(Level.SEVERE,"Bloc du village gardé : son état n'a pas pu être écrit",e);
             return false;
         }finally{silent=false;}
+    }
+    /** These blocks are about to change: they will be found again as they are. False: they could not be written down. */
+    boolean remember(List<Block> blocks){
+        try{
+            var list=new ArrayList<VillageCarnet.Entry>();
+            for(var b:blocks)list.add(entry(b));
+            book().add(list);
+            return true;
+        }catch(IOException e){plugin.getLogger().warning("Bloc du village non noté : "+e);return false;}
     }
     /** A door is about to be opened by hand: it will be found again as it was. */
     private void remember(Block b){
