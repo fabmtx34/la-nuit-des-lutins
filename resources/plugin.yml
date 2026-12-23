@@ -1,5 +1,5 @@
 name: Lutins
-version: 1.6.5
+version: 1.6.6
 main: noel.Lutins
 api-version: '26.2'
 description: La Nuit des Lutins pour Paper

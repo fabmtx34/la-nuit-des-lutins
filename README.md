@@ -114,6 +114,33 @@ Le pack habille cinq états inutilisés des blocs de champignon géant en cadeau
 
 Écrire les six propriétés dans la commande, par exemple `/setblock ~ ~ ~ minecraft:red_mushroom_block[down=true,up=false,north=false,south=false,east=false,west=false]`. Mettre `disable-mushroom-block-updates: true` dans `config/paper-global.yml`, sinon deux cadeaux du même bloc posés côte à côte changent d'apparence.
 
+## Event du village (option `village.actif`, désactivée par défaut)
+
+Une cloche, un village, une nuit de défense.
+
+- **Cliquer sur la cloche** réunit les joueurs du monde dans l'atelier. La nuit tombe pendant le compte à rebours, puis les vagues commencent. À la fin, le jour revient.
+- **Les affaires de chacun sont mises de côté** sur le disque avant l'event (inventaire, armure, main gauche, expérience, vie, faim, effets, mode de jeu, position), puis rendues à la fin, au départ du village ou à la connexion suivante. Si la sauvegarde échoue, le joueur garde tout et ne participe pas.
+- **L'atelier est sûr** : les lutins n'y entrent pas et n'y tirent pas. On y réapparaît, et on en ressort automatiquement pendant une vague.
+- **Les cadeaux de l'atelier** ouvrent le choix de l'équipement, avant la nuit et entre les vagues. Les matières suivent les tiers : cuir et pierre, cuivre, fer, diamant, netherite.
+- **Le village est protégé** : les joueurs ne posent et ne cassent rien ; les administrateurs construisent hors event. Les lutins cassent seulement les portes, trappes et portillons en bois, et les étals choisis dans `village.etals`. Tout est remis en état à la fin, même après une coupure du serveur.
+- **Les lumières du pack** posées dans le village s'allument pendant le compte à rebours et s'éteignent à la fin. Elles sont trouvées toutes seules. Les vrais pièges à fil restent utilisables.
+
+Mise en place : `/lutins village point <arrivee|sortie|atelier1|atelier2|cloche1|cloche2|cadeau>`, puis `/lutins village etat`.
+Autres commandes : `/lutins village lancer`, `/lutins village arreter`.
+
+### Lumières de Noël
+
+`/lutins blocs` ouvre le menu des guirlandes et des boules (administrateurs, monde de Noël seulement). `/lutins blocs allumer` et `/lutins blocs eteindre` changent toutes les lumières posées.
+
+## Combat selon l'équipement tenu (option `combat.actif`, désactivée par défaut)
+
+L'objet en main gauche décide de la façon de jouer, après 3 secondes :
+- **Bouclier** : parade automatique (10 à 30 % selon le palier), menace triplée, dégâts infligés réduits de 20 %. S'accroupir en levant le bouclier provoque les lutins proches.
+- **Épée ou hache** : clic droit pour frapper de la main gauche, sans recul. Impossible avec une armure en fer, diamant ou netherite.
+- **Autre chose** : jeu normal.
+
+Les lutins visent le joueur qui a la plus grande menace. Les réglages sont dans la section `combat` de `config.yml`.
+
 ## Statistiques et banc d'essai
 
 Le plugin enregistre dans `plugins/Lutins/combats/` : `combats.csv` (un combat par ligne : résultat, durée, dégâts, morts, profil et empreinte des réglages utilisés) et `lutins.csv` (une ligne par type de lutin et par vague : dégâts, coups bloqués, temps de vie, dégâts reçus).
