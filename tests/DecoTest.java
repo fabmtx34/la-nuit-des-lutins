@@ -34,7 +34,9 @@ public final class DecoTest {
                 assert t.estLumiere(etat) == o.lumiere() : ligne;
                 if (!o.lumiere()) { assert t.allumer(etat) == null && c[5].equals(c[6]); continue; }
                 assert lu.allume() == on : ligne;
-                assert t.allumer(etat).equals(c[6]) && t.eteindre(etat).equals(c[5]) : ligne;
+                // chaque état garde sa famille : une boule tournée revient à son propre état éteint
+                int famille = 5 + i / 2 * 2;
+                assert t.allumer(etat).equals(c[famille + 1]) && t.eteindre(etat).equals(c[famille]) : ligne;
                 assert etat.contains("disarmed=true") : "état d'un piège qui fonctionne : " + etat;
                 // le pack affiche bien ce modèle, tourné comme prévu, pour cet état
                 var cle = etat.substring(etat.indexOf('[') + 1, etat.length() - 1);

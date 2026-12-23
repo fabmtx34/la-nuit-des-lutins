@@ -25,6 +25,8 @@ public final class DecoTable {
     private final Map<String, Objet> objets = new LinkedHashMap<>();
     private final Map<String, Paire> paires = new HashMap<>();
     private final Map<String, Etat> etats = new HashMap<>();
+    /** Autres états d'une même pièce : allumer ou éteindre garde la même famille. */
+    private final Map<String, Paire> jumeaux = new HashMap<>();
 
     /** Table embarquée dans le plugin. */
     public static synchronized DecoTable commune() {
@@ -56,6 +58,11 @@ public final class DecoTable {
             // autres états montrant la même pièce (une boule tournée d'un quart de tour)
             if (c.length > 7 && (etats.put(cle(c[7]), eteint) != null || etats.put(cle(c[8]), allume) != null))
                 throw new IOException("État en double : " + ligne);
+            if (c.length > 7) {
+                var paire = new Paire(c[7], c[8]);
+                jumeaux.put(cle(c[7]), paire);
+                jumeaux.put(cle(c[8]), paire);
+            }
         }
     }
 
@@ -81,6 +88,8 @@ public final class DecoTable {
     /** État éteint correspondant, ou null si le bloc n'est pas une lumière du plugin. */
     public String eteindre(String bloc) { return basculer(bloc, false); }
     private String basculer(String bloc, boolean allume) {
+        var jumeau = jumeaux.get(cle(bloc));
+        if (jumeau != null) return allume ? jumeau.allume() : jumeau.eteint();
         var e = lire(bloc);
         return e == null || !e.objet().lumiere() ? null : etat(e.objet().id(), e.forme(), e.rotation(), allume);
     }
