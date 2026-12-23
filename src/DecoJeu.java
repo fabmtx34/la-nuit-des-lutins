@@ -35,8 +35,6 @@ final class DecoJeu implements Listener {
     private final File fichier;
     /** Lumières ambiantes posées par le plugin, « monde x y z » : on ne retire que celles-là. */
     private final Set<String> lumieres = new LinkedHashSet<>();
-    private final Map<UUID, Long> prevenus = new HashMap<>();
-    private final boolean filFige, champignonsFiges;
 
     DecoJeu(JavaPlugin plugin, Predicate<Player> admin) {
         this.plugin = plugin;
@@ -44,16 +42,17 @@ final class DecoJeu implements Listener {
         marque = new NamespacedKey(plugin, "deco");
         fichier = new File(plugin.getDataFolder(), "decos-lumieres.yml");
         lumieres.addAll(YamlConfiguration.loadConfiguration(fichier).getStringList("lumieres"));
-        var paper = YamlConfiguration.loadConfiguration(new File("config/paper-global.yml"));
-        filFige = paper.getBoolean("block-updates.disable-tripwire-updates", false);
-        champignonsFiges = paper.getBoolean("block-updates.disable-mushroom-block-updates", false);
     }
 
     // ---------- commande et menu ----------
     void commande(CommandSender sender, String[] args) {
         if (!(sender instanceof Player p)) { sender.sendMessage("À faire en jeu."); return; }
         if (!admin.test(p)) { p.sendMessage("Accès réservé aux administrateurs des lutins."); return; }
-        if (args.length == 1) { ouvrir(p); return; }
+        if (args.length == 1) {
+            if (ici(p.getWorld())) ouvrir(p);
+            else p.sendMessage(Component.text(REFUS, RED));
+            return;
+        }
         boolean allumer = args[1].equalsIgnoreCase("allumer");
         if (!allumer && !args[1].equalsIgnoreCase("eteindre") || args.length > 3) {
             p.sendMessage("/lutins blocs [allumer|eteindre] [rayon]");
@@ -66,10 +65,19 @@ final class DecoJeu implements Listener {
         }
         basculerEtDire(p, allumer, rayon);
     }
+    private static final String REFUS = "Les décors de Noël ne se posent que dans le monde de Noël.";
+    /** Monde autorisé : « village.monde » s'il est réglé, sinon « monde ». Ni l'un ni l'autre : aucune pose. */
+    private boolean ici(World monde) {
+        var config = plugin.getConfig();
+        var nom = config.getString("village.monde", "");
+        if (nom.isBlank()) nom = config.getString("monde", "");
+        return !nom.isBlank() && monde.getName().equals(nom);
+    }
     List<String> completer(String[] args) {
         return args.length == 2 ? new ArrayList<>(List.of("allumer", "eteindre")) : new ArrayList<>();
     }
     private void basculerEtDire(Player p, boolean allumer, int rayon) {
+        if (!ici(p.getWorld())) { p.sendMessage(Component.text(REFUS, RED)); return; }
         int n = basculer(p.getLocation().getBlock(), rayon, allumer);
         p.sendMessage(n + (allumer ? " décor(s) allumé(s)" : " décor(s) éteint(s)") + " dans un rayon de " + rayon + " blocs.");
     }
@@ -122,6 +130,7 @@ final class DecoJeu implements Listener {
         if (!(e.getView().getTopInventory().getHolder() instanceof Menu menu)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p) || !admin.test(p)) return;
+        if (!ici(p.getWorld())) { p.closeInventory(); return; }
         int slot = e.getRawSlot();
         if (slot >= 0 && slot < menu.objets.size()) p.getInventory().addItem(objet(menu.objets.get(slot), 16));
         else if (slot == ALLUMER || slot == ETEINDRE) basculerEtDire(p, slot == ALLUMER, RAYON);
@@ -147,13 +156,16 @@ final class DecoJeu implements Listener {
             p.sendActionBar(Component.text("Seuls les administrateurs des lutins posent ces décors.", RED));
             return;
         }
+        if (!ici(clic.getWorld())) {                                 // même pour un admin : rien, l'objet reste en main
+            p.sendActionBar(Component.text(REFUS, RED));
+            return;
+        }
         var cible = clic.isReplaceable() ? clic : clic.getRelative(e.getBlockFace());
         if (!cible.isReplaceable() || cible.isLiquid()) return;
         poser(cible, id, e.getBlockFace(), p.getLocation().getYaw(), p.isSneaking());
         if (p.getGameMode() != GameMode.CREATIVE) e.getItem().setAmount(e.getItem().getAmount() - 1);
         cible.getWorld().playSound(cible.getLocation().add(.5, .5, .5), Sound.BLOCK_WOOL_PLACE, 1f, 1.2f);
         p.swingHand(e.getHand());
-        prevenir(p, table.objet(id), cible.getWorld());
     }
     /** Pose l'objet éteint, état exact et sans physique. Rend l'état posé. */
     String poser(Block cible, String id, BlockFace face, float yaw, boolean accroupi) {
@@ -175,19 +187,6 @@ final class DecoJeu implements Listener {
         cible.setBlockData(Bukkit.createBlockData(etat), false);
         return etat;
     }
-    /** Hors village (où l'event les protège), les réglages de Paper décident si un décor garde son aspect. */
-    private void prevenir(Player p, DecoTable.Objet o, World monde) {
-        boolean fige = o.lumiere() ? filFige : champignonsFiges;
-        var config = plugin.getConfig();
-        if (fige || config.getBoolean("village.actif") && monde.getName().equals(config.getString("village.monde"))) return;
-        long maintenant = System.currentTimeMillis();
-        if (maintenant - prevenus.getOrDefault(p.getUniqueId(), 0L) < 300_000) return;
-        prevenus.put(p.getUniqueId(), maintenant);
-        p.sendMessage(Component.text(o.lumiere()
-                ? "Attention : ici, un décor peut changer d'aspect si l'on construit à côté ou si quelqu'un le traverse."
-                : "Attention : ici, deux cadeaux voisins peuvent changer d'aspect.", YELLOW));
-    }
-
     // ---------- casse et clic molette ----------
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void casser(BlockBreakEvent e) {
         if (casser(e.getBlock(), e.getPlayer().getGameMode() != GameMode.CREATIVE)) e.setCancelled(true);
@@ -204,7 +203,7 @@ final class DecoJeu implements Listener {
     }
     @EventHandler(ignoreCancelled = true) public void molette(PlayerPickBlockEvent e) {
         var p = e.getPlayer();
-        if (p.getGameMode() != GameMode.CREATIVE || !admin.test(p)) return;
+        if (p.getGameMode() != GameMode.CREATIVE || !admin.test(p) || !ici(p.getWorld())) return;
         var etat = table.lire(e.getBlock().getBlockData().getAsString());
         if (etat == null) return;
         e.setCancelled(true);
