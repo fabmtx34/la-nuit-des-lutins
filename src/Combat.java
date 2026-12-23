@@ -249,6 +249,8 @@ final class Combat implements Listener {
         s.lastSwing=now();
         s.echoUntil=now()+40;
         p.swingOffHand();
+        // The game shows the charge of the main hand only: this one is drawn on the icon of the weapon.
+        p.setCooldown(item,Math.max(1,(int)Math.ceil(cooldown-.5)));
 
         var eye=p.getEyeLocation();
         var range=p.getAttribute(Attribute.ENTITY_INTERACTION_RANGE);

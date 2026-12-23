@@ -418,6 +418,13 @@ final class Village implements Listener {
             var meta=stack.getItemMeta();
             if(yes("equipement.incassable",true) && type.getMaxDurability()>0)meta.setUnbreakable(true);
             meta.lore(List.of(Component.text("Matériel de l'event",GRAY)));
+            if(tag.startsWith("melee")){
+                // Its own recharge, not shared with the same weapon in the other hand.
+                var recharge=meta.getUseCooldown();
+                recharge.setCooldownSeconds(1);
+                recharge.setCooldownGroup(new NamespacedKey(plugin,tag));
+                meta.setUseCooldown(recharge);
+            }
             stack.setItemMeta(meta);
             int slot=before.getOrDefault(tag,who.choice.slot(tag));
             if(inventory.getItem(slot) instanceof ItemStack taken && !taken.isEmpty())slot=inventory.firstEmpty();
