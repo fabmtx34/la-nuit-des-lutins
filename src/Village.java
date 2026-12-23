@@ -220,7 +220,7 @@ final class Village implements Listener {
     void shutdown(){
         for(var id:List.copyOf(participants.keySet())){
             var p=Bukkit.getPlayer(id);
-            if(p!=null)leave(p,false);
+            if(p!=null)leave(p,true);
         }
     }
     void tick(){

@@ -39,6 +39,10 @@ final class VillageAffaires implements Listener {
     /** Second source if a file gets damaged during the event. */
     private final Map<UUID,byte[]> memory=new HashMap<>();
     private final Set<String> warned=new HashSet<>();
+    /** Backups whose owner already went back to where the bell found them: once is enough. */
+    private final Set<String> moved=new HashSet<>();
+    /** A player is joining or respawning: moving waits for the next tick. */
+    private boolean arriving;
     private int seconds;
 
     VillageAffaires(JavaPlugin plugin,Predicate<Player> busy){
@@ -266,7 +270,12 @@ final class VillageAffaires implements Listener {
                 filed=true;
             }else file=owed.getFirst();
             String id=VillageCoffre.id(file);
-            if(state.equals(GIVEN+id))return file(p,file,id,filed);
+            if(state.equals(GIVEN+id)){
+                // Given back, not filed yet (error or power cut in between): only the way back may be missing.
+                if(travel && !moved.contains(id))
+                    try{travel(p,Photo.read(files.read(file)),id);}catch(IOException e){moved.add(id);}
+                return file(p,file,id,filed);
+            }
             VillageCoffre.probe.accept("avant-restitution");
             Photo photo;
             try{photo=Photo.read(files.read(file));}
@@ -308,10 +317,10 @@ final class VillageAffaires implements Listener {
             VillageCoffre.probe.accept("rendu");
             data(p,label,GIVEN+id);
             replacing=false;
+            if(travel)travel(p,photo,id);
             boolean done=file(p,file,id,filed);
             p.sendMessage(Component.text("Tes affaires t'ont été rendues.",GREEN));
             if(!extra.isEmpty())p.sendMessage(Component.text("Il manquait de la place : "+extra.size()+" lot(s) d'objets te seront remis dès que ton inventaire aura de la place.",YELLOW));
-            if(travel)travel(p,photo);
             return done;
         }catch(Exception e){
             // Half given back: empty again, or the next try would take these items for new ones.
@@ -346,9 +355,14 @@ final class VillageAffaires implements Listener {
         plugin.getLogger().info("Affaires rendues à "+p.getName()+" ("+id+")");
         return true;
     }
-    private void travel(Player p,Photo photo){
-        if(!p.getWorld().getName().equals(photo.world))return;
-        p.teleport(new Location(p.getWorld(),photo.x,photo.y,photo.z,photo.yaw,photo.pitch));
+    private void travel(Player p,Photo photo,String id){
+        moved.add(id);
+        Runnable move=()->{
+            if(p.isOnline() && !p.isDead() && !busy.test(p) && p.getWorld().getName().equals(photo.world))
+                p.teleport(new Location(p.getWorld(),photo.x,photo.y,photo.z,photo.yaw,photo.pitch));
+        };
+        // At once, so the place is saved with the belongings. A player joining or respawning cannot be moved yet.
+        if(arriving)Bukkit.getScheduler().runTask(plugin,move);else move.run();
     }
     /** What did not fit: given in one go as soon as there is room. */
     private void giveLeftovers(Player p,boolean remind){
@@ -372,6 +386,7 @@ final class VillageAffaires implements Listener {
                 }
                 p.saveData();
                 if(!onDisk(p,id))return;
+                VillageCoffre.probe.accept("reste-enregistre");
                 files.classify(file);
             }
         }catch(Exception e){
@@ -406,18 +421,22 @@ final class VillageAffaires implements Listener {
     @EventHandler(priority=EventPriority.LOWEST)
     public void join(PlayerJoinEvent e){
         // A dead player would lose everything again on respawn: wait for it.
-        if(!e.getPlayer().isDead())giveBack(e.getPlayer(),false);
+        if(!e.getPlayer().isDead())giveBackOnArrival(e.getPlayer());
     }
     @EventHandler(priority=EventPriority.LOWEST)
     public void respawned(com.destroystokyo.paper.event.player.PlayerPostRespawnEvent e){
-        if(!busy.test(e.getPlayer()) && owed(e.getPlayer()))giveBack(e.getPlayer(),false);
+        if(!busy.test(e.getPlayer()) && owed(e.getPlayer()))giveBackOnArrival(e.getPlayer());
+    }
+    private void giveBackOnArrival(Player p){
+        arriving=true;
+        try{giveBack(p,true);}finally{arriving=false;}
     }
     /** Once a second: whatever could not be given back is tried again. */
     void second(){
         if(++seconds%5!=0)return;
         for(var p:Bukkit.getOnlinePlayers()){
             if(p.isDead() || busy.test(p))continue;
-            if(owed(p))giveBack(p,false);
+            if(owed(p))giveBack(p,true);
             else giveLeftovers(p,seconds%60==0);
         }
     }
