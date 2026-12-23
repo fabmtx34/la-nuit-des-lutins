@@ -209,12 +209,15 @@ public final class Lutins extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(village,this);
         Bukkit.getScheduler().runTaskTimer(this,village::tick,1,1);
     }
-    /** Which blocks are lights: village/lumieres.json, until the table of the pack is plugged in here. */
+    /** Which blocks are lights: the table of the pack. Balls also light their surroundings (src/DecoJeu.java). */
     private VillageLumieres.Table villageLights(){
-        var file=new File(getDataFolder(),"village/lumieres.json");
-        if(!file.isFile())return VillageLumieres.NONE;
-        try(var in=new InputStreamReader(new FileInputStream(file),java.nio.charset.StandardCharsets.UTF_8)){return VillageLumieres.read(in);}
-        catch(IOException | RuntimeException e){getLogger().warning("Table des lumières illisible : "+e);return VillageLumieres.NONE;}
+        var t=DecoTable.commune();
+        return new VillageLumieres.Table(){
+            @Override public String lit(String state){return t.allumer(state);}
+            @Override public String unlit(String state){return t.eteindre(state);}
+            @Override public void glow(org.bukkit.block.Block light){deco.eclairer(light);}
+            @Override public void dark(World where){deco.assombrir(where);}
+        };
     }
     /** Why the waves cannot start, or null. */
     String cannotStart(){
@@ -1307,9 +1310,8 @@ public final class Lutins extends JavaPlugin implements Listener {
     private Combat combat;
     Set<UUID> waveMembers(){return members;}
     boolean waveActive(){return clock.enabled && clock.active();}
-    boolean combatant(Player p){return eligible(p);}
+    boolean combatant(Player p){return eligible(p) && (village==null || !village.sheltered(p));}
     World lutinWorld(){return world;}
-    int tier(){return progression.tier();}
     /** A parried blow counts as a blocked blow in the measures of the wave. */
     void parried(Role r,double damage){roleStats.hit(r.id,damage,0,true);}
     private void announce(String message){

@@ -262,6 +262,34 @@ final class DecoJeu implements Listener {
         enregistrer();
         return n;
     }
+    /** Une boule vient de s'allumer pour la nuit : lumière douce à côté, sauf s'il y en a déjà une assez proche. */
+    void eclairer(Block bloc) {
+        var etat = table.lire(bloc.getBlockData().getAsString());
+        if (etat == null || !etat.objet().boule()) return;
+        var monde = bloc.getWorld();
+        var prefixe = monde.getName() + ' ';
+        var deja = new ArrayList<DecoPose.Pos>();
+        for (var l : lumieres) if (l.startsWith(prefixe)) deja.add(position(l.substring(prefixe.length())));
+        var neuves = DecoPose.ambiance(List.of(new DecoPose.Pos(bloc.getX(), bloc.getY(), bloc.getZ())), deja,
+                p -> monde.isChunkLoaded(p.x() >> 4, p.z() >> 4) && monde.getBlockAt(p.x(), p.y(), p.z()).getType().isAir());
+        if (neuves.isEmpty()) return;
+        // Notée sur le disque avant d'être posée : une coupure ne laisse pas de lumière oubliée.
+        for (var p : neuves) lumieres.add(prefixe + p.x() + ' ' + p.y() + ' ' + p.z());
+        enregistrer();
+        for (var p : neuves) monde.getBlockAt(p.x(), p.y(), p.z()).setBlockData(Bukkit.createBlockData(LUMIERE), false);
+    }
+    /** Retire toutes les lumières douces de ce monde. */
+    void assombrir(World monde) {
+        var prefixe = monde.getName() + ' ';
+        boolean change = lumieres.removeIf(l -> {
+            if (!l.startsWith(prefixe)) return false;
+            var p = position(l.substring(prefixe.length()));
+            var bloc = monde.getBlockAt(p.x(), p.y(), p.z());
+            if (bloc.getType() == Material.LIGHT) bloc.setType(Material.AIR, false);
+            return true;
+        });
+        if (change) enregistrer();
+    }
     private static DecoPose.Pos position(String s) {
         var c = s.split(" ");
         return new DecoPose.Pos(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));

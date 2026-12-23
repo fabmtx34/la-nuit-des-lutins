@@ -58,7 +58,8 @@ final class Village implements Listener {
         decor=new VillageDecor(plugin,world,this::kept,Lutins::fragile,plugin::admin,clock::running);
         Bukkit.getPluginManager().registerEvents(decor,plugin);
         reload();
-        // Whatever a crash left broken.
+        // Whatever a crash left lit or broken.
+        lights.dark();
         decor.repair(exit);
         String missing=problem();
         plugin.getLogger().info("Event du village actif sur "+world.getName()+(missing==null?".":". À compléter : "+missing));
@@ -239,6 +240,7 @@ final class Village implements Listener {
     }
     /** Server stop: everyone gets everything back before the game saves the players. */
     void shutdown(){
+        lights.dark();
         for(var id:List.copyOf(participants.keySet())){
             var p=Bukkit.getPlayer(id);
             if(p!=null)leave(p,true);

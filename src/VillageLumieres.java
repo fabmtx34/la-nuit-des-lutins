@@ -23,6 +23,10 @@ final class VillageLumieres {
         String unlit(String state);
         /** Types of blocks the lights are made of. */
         default Set<Material> kinds(){return Set.of(Material.TRIPWIRE);}
+        /** This light has just been switched on for the night: soft light around it, if it gives some. */
+        default void glow(Block light){}
+        /** Day again: removes all that soft light. */
+        default void dark(World where){}
     }
     static final Table NONE=new Table(){
         @Override public String lit(String state){return null;}
@@ -203,8 +207,11 @@ final class VillageLumieres {
 
     // ---- Switching -----------------------------------------------------------------------------
     /** Starts again from the whole list, so a change of mind halfway leaves nothing behind. */
+    /** Removes the soft light, at the start and at the stop of the server. */
+    void dark(){table.dark(world);}
     void turn(boolean on,int duration){
         this.on=on;clock=0;queue.clear();
+        if(!on)table.dark(world);
         var list=new ArrayList<>(lights.values());
         if(centre!=null)list.sort(Comparator.comparingDouble(l->Math.hypot(l.x-centre.getX(),l.z-centre.getZ())));
         for(int i=0;i<list.size();i++)queue.add(Map.entry(due(i,list.size(),duration),list.get(i)));
@@ -222,7 +229,7 @@ final class VillageLumieres {
         for(int n=Math.min(perTick,queue.size());n>0 && !queue.isEmpty() && queue.peek().getKey()<=clock;n--){
             var l=queue.poll().getValue();
             var chunk=List.of(l.x>>4,l.z>>4);
-            if(l.on==on || missing.contains(chunk) || lights.get(key(l.x,l.y,l.z))!=l)continue;
+            if(l.on==on && !on || missing.contains(chunk) || lights.get(key(l.x,l.y,l.z))!=l)continue;
             if(!world.isChunkLoaded(chunk.get(0),chunk.get(1))){
                 // Asked once, without freezing the server; the light waits at the end of the queue.
                 if(asked.add(chunk))world.getChunkAtAsync(chunk.get(0),chunk.get(1),false).thenAccept(c->{
@@ -236,7 +243,9 @@ final class VillageLumieres {
             // Forgotten by the check: removed meanwhile.
             if(lights.get(key(l.x,l.y,l.z))!=l)continue;
             l.on=on;
-            world.getBlockAt(l.x,l.y,l.z).setBlockData(l.state(),false);
+            var b=world.getBlockAt(l.x,l.y,l.z);
+            if(!b.getBlockData().equals(l.state()))b.setBlockData(l.state(),false);
+            if(on)table.glow(b);
         }
         if(queue.isEmpty()){
             for(var c:asked)world.removePluginChunkTicket(c.get(0),c.get(1),plugin);

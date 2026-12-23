@@ -27,6 +27,8 @@ import org.bukkit.util.Vector;
 final class Combat implements Listener {
     private static final class HandState {
         CombatRules.Hand kind;
+        /** Item held: another one starts the delay again, even of the same kind (sword to axe). */
+        Material item;
         long since;
         boolean raised;
         long tauntReady;
@@ -34,7 +36,7 @@ final class Combat implements Listener {
         long lastMessage=Long.MIN_VALUE/2;
         /** Until this tick, an arm swing of the off hand coming back from the client is ignored. */
         long echoUntil=Long.MIN_VALUE/2;
-        HandState(CombatRules.Hand kind,long since){this.kind=kind;this.since=since;}
+        HandState(CombatRules.Hand kind,Material item,long since){this.kind=kind;this.item=item;this.since=since;}
     }
 
     private final Lutins plugin;
@@ -118,10 +120,10 @@ final class Combat implements Listener {
         var kind=CombatRules.hand(item.getType().name());
         var state=hands.get(p.getUniqueId());
         if(state==null){
-            state=new HandState(kind,now()-delayTicks);
+            state=new HandState(kind,item.getType(),now()-delayTicks);
             hands.put(p.getUniqueId(),state);
-        }else if(state.kind!=kind){
-            state.kind=kind;state.since=now();
+        }else if(state.item!=item.getType()){
+            state.kind=kind;state.item=item.getType();state.since=now();
             if(kind==CombatRules.Hand.WEAPON && delayTicks>0 && fighting(p)){
                 p.setCooldown(item.getType(),(int)delayTicks);
                 if(heavy(p))refuse(p,state);
@@ -318,7 +320,12 @@ final class Combat implements Listener {
     private void retarget(){
         if(!enabled || !plugin.waveActive())return;
         var fighters=new ArrayList<Player>();
-        for(var p:plugin.lutinWorld().getPlayers())if(plugin.combatant(p))fighters.add(p);
+        for(var p:plugin.lutinWorld().getPlayers()){
+            if(plugin.combatant(p)){fighters.add(p);continue;}
+            // Sheltered in the workshop, or out of the fight: the elves forget this player.
+            threat.removePlayer(p.getUniqueId());
+            forced.values().removeIf(p.getUniqueId()::equals);
+        }
         for(var id:List.copyOf(threat.mobs())){
             if(!(Bukkit.getEntity(id) instanceof Mob m) || !m.isValid() || !m.isAware())continue;
             if(exempt(m)){forced.remove(id);continue;}
