@@ -12,8 +12,8 @@ public class VillageRepasTest {
         assert VillageRepas.Food.of(org.bukkit.Material.CAKE)==VillageRepas.Food.GATEAU && VillageRepas.Food.of(org.bukkit.Material.STONE)==null;
         assert !VillageRepas.wrecked(24,100,.25) && VillageRepas.wrecked(25,100,.25);
         assert !VillageRepas.wrecked(0,0,.25) && !VillageRepas.wrecked(50,100,0);
-        assert VillageRepas.lines("Pain chaud",VillageRepas.Food.BOULANGERIE,3,3,"Reste 6").equals(java.util.List.of("Pain chaud","+3 ❤","rester appuyé 3s","Reste 6"));
-        assert VillageRepas.lines("Boisson chaude",VillageRepas.Food.BOISSONS,1.5,1.5,"Reste 6").equals(java.util.List.of("Boisson chaude","+1,5 ❤ et dégèle","appuyé 1,5s","Reste 6"));
+        assert VillageRepas.lines("Pain chaud",VillageRepas.Food.BOULANGERIE,3,3,"Reste 6").equals(java.util.List.of("Pain chaud","+3 ❤ en 3s","rester appuyé","Reste 6"));
+        assert VillageRepas.lines("Boisson chaude",VillageRepas.Food.BOISSONS,1.5,1.5,"Reste 6").equals(java.util.List.of("Boisson","+1,5 ❤ dégèle","rester appuyé","Reste 6"));
         System.out.println("OK: parts et étal perdu");
     }
 }

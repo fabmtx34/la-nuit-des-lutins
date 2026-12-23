@@ -156,10 +156,11 @@ final class VillageRepas {
         }
         return best;
     }
-    /** Four short lines: a sign shows about fifteen letters. */
+    /** Four short lines, well inside the borders of the sign. */
     static List<String> lines(String name,Food f,double hearts,double seconds,String last){
-        String time=number(seconds)+"s";
-        return List.of(name,"+"+number(hearts)+" ❤"+(f==Food.BOISSONS?" et dégèle":""),(time.length()<3?"rester appuyé ":"appuyé ")+time,last);
+        // "Marrons chauds" would touch the borders.
+        String brief=f==Food.MARRONS && name.equals(f.label)?"Marrons":f==Food.BOISSONS?"Boisson":name;
+        return List.of(brief,"+"+number(hearts)+" ❤"+(f==Food.BOISSONS?" dégèle":" en "+number(seconds)+"s"),"rester appuyé",last);
     }
     private static String number(double v){return v==Math.rint(v)?""+(int)v:String.format(Locale.FRENCH,"%.1f",v);}
     /** Rewrites the signs whose text is no longer the right one, whatever changed it. */
@@ -172,14 +173,14 @@ final class VillageRepas {
             if(l.meal==null || !event && l.meal.getType()!=l.food.block)l.meal=nearest(l);
             if(!(at.getState(false) instanceof org.bukkit.block.Sign sign))continue;
             String name=l.meal==null?l.food.label:label(l.meal,l.food);
-            var text=lines(name,l.food,hearts(l.food),ticks(l.food)/20.0,"pendant l'event");
+            var text=lines(name,l.food,hearts(l.food),ticks(l.food)/20.0,"dans l'event");
             boolean none=false;
             if(event && l.meal!=null){
                 boolean broken=closed(l.meal) || l.meal.getType()!=l.food.block && !emptied.contains(l.meal);
                 int left=broken?0:left(stock(l.meal,l.food),l.food,l.meal);
                 none=left==0;
-                text=broken?List.of(name,"Étal cassé","plus rien","à manger")
-                    :none?List.of(name,"Plus rien","jusqu'au","prochain tier")
+                text=broken?List.of(text.getFirst(),"Étal cassé","plus rien","à manger")
+                    :none?List.of(text.getFirst(),"Plus rien","jusqu'au","prochain tier")
                     :lines(name,l.food,hearts(l.food),ticks(l.food)/20.0,"Reste "+left);
             }
             boolean changed=!sign.isWaxed();
@@ -190,6 +191,8 @@ final class VillageRepas {
                     if(face.line(i).equals(line))continue;
                     face.line(i,line);changed=true;
                 }
+                // The outline of a glowing text follows the dye: with the black of a new sign it is nearly white.
+                if(face.getColor()!=DyeColor.BROWN){face.setColor(DyeColor.BROWN);changed=true;}
                 // Readable at night.
                 if(!face.isGlowingText()){face.setGlowingText(true);changed=true;}
             }
