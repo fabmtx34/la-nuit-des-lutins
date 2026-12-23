@@ -82,5 +82,7 @@ village:
     incassable: true
   # Lumières du village allumées ou éteintes à chaque tick (20 par seconde).
   lumieres-par-tick: 64
+  # Lumière diffusée autour des boules allumées, de 0 (aucune) à 15. Retirée à la fin de l'event.
+  lumiere-boules: 7
   # Jours pendant lesquels une copie des affaires déjà rendues est gardée.
   copies-jours: 30

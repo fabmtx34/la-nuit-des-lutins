@@ -105,6 +105,19 @@ final class VillageDecor implements Listener {
             book().add(list);
         }catch(IOException e){plugin.getLogger().warning("Porte du village non notée : "+e);}
     }
+    /** Invisible light in blocks of air. Written first like a broken block: it goes away with the repair, even after a crash. */
+    void shine(List<Block> blocks,int level){
+        if(level<=0 || !running.getAsBoolean())return;
+        try{
+            var list=new ArrayList<VillageCarnet.Entry>();
+            for(var b:blocks)list.add(entry(b));
+            book().add(list);
+            VillageCoffre.probe.accept("lueur-ecrite");
+            var light=(org.bukkit.block.data.type.Light)Material.LIGHT.createBlockData();
+            light.setLevel(level);
+            for(var b:blocks)b.setBlockData(light,false);
+        }catch(IOException e){plugin.getLogger().warning("Lumière autour des boules non posée : "+e);}
+    }
     private VillageCarnet book() throws IOException {
         if(book==null)book=new VillageCarnet(file,world.getName());
         return book;

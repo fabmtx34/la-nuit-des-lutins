@@ -86,7 +86,7 @@ public class VillageTest {
     private static final String TABLE="""
         {"version":2,"pieces":[
          {"nom":"a","eteint":"minecraft:tripwire[attached=false,disarmed=true,north=true,powered=false]","allume":"minecraft:tripwire[attached=false,disarmed=true,north=true,powered=true]"},
-         {"nom":"b","eteint":"minecraft:tripwire[attached=true,disarmed=true,north=true,powered=false]","allume":"minecraft:tripwire[attached=true,disarmed=true,north=true,powered=true]",
+         {"nom":"b","categorie":"boule","eteint":"minecraft:tripwire[attached=true,disarmed=true,north=true,powered=false]","allume":"minecraft:tripwire[attached=true,disarmed=true,north=true,powered=true]",
           "autres_etats":{"eteint":["minecraft:tripwire[attached=true,disarmed=true,north=false,powered=false]"],"allume":["minecraft:tripwire[attached=true,disarmed=true,north=false,powered=true]"]}}]}""";
     private static void lights(){
         var t=VillageLumieres.read(new java.io.StringReader(TABLE));
@@ -99,6 +99,13 @@ public class VillageTest {
         boolean refused=false;
         try{VillageLumieres.read(new java.io.StringReader("{\"pieces\":[{\"eteint\":\"a\",\"allume\":\"b\"},{\"eteint\":\"a\",\"allume\":\"c\"}]}"));}catch(RuntimeException e){refused=true;}
         assert refused;
+        // Only balls light the place around, on or off, whatever their rotation.
+        assert t.glows("tripwire[attached=true,disarmed=true,north=true,powered=false]") && t.glows("tripwire[attached=true,disarmed=true,north=false,powered=true]");
+        assert !t.glows("tripwire[attached=false,disarmed=true,north=true,powered=true]") && !t.glows("minecraft:stone");
+        var glows=new java.util.ArrayList<List<Integer>>();
+        for(int x=0;x<12;x++)if(VillageLumieres.glow(x,5,0,glows,p->p.get(2)!=0) instanceof List<Integer> at)glows.add(at);
+        assert glows.equals(List.of(List.of(0,5,1),List.of(4,5,1),List.of(8,5,1))):glows;
+        assert VillageLumieres.glow(0,5,0,List.of(),p->p.get(1)==4).equals(List.of(0,4,0)) && VillageLumieres.glow(0,5,0,List.of(),p->false)==null;
         assert VillageLumieres.due(0,2,900)==450 && VillageLumieres.due(1,2,900)==900 && VillageLumieres.due(3,9,0)==0;
     }
 }

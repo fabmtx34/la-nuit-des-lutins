@@ -5,6 +5,7 @@ import java.io.Reader;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -21,6 +22,8 @@ final class VillageLumieres {
     interface Table {
         String lit(String state);
         String unlit(String state);
+        /** True for the balls: they light the place around them. Never the garlands. */
+        default boolean glows(String state){return false;}
         /** Types of blocks the lights are made of. */
         default Set<Material> kinds(){return Set.of(Material.TRIPWIRE);}
     }
@@ -41,6 +44,7 @@ final class VillageLumieres {
     static Table read(Reader json){
         var lit=new HashMap<String,String>();
         var unlit=new HashMap<String,String>();
+        var balls=new HashSet<String>();
         for(var e:JsonParser.parseReader(json).getAsJsonObject().getAsJsonArray("pieces")){
             var piece=e.getAsJsonObject();
             var off=new ArrayList<String>(List.of(piece.get("eteint").getAsString()));
@@ -50,6 +54,7 @@ final class VillageLumieres {
                 more.getAsJsonArray("allume").forEach(s->on.add(s.getAsString()));
             }
             if(off.size()!=on.size())throw new JsonParseException("états sans paire : "+piece.get("nom"));
+            if(piece.get("categorie") instanceof JsonPrimitive kind && kind.getAsString().equals("boule"))for(var state:on)balls.add(key(state));
             for(int i=0;i<off.size();i++)for(var state:List.of(off.get(i),on.get(i))){
                 if(lit.put(key(state),on.get(i))!=null || unlit.put(key(state),off.get(i))!=null)throw new JsonParseException("état en double : "+state);
             }
@@ -57,7 +62,21 @@ final class VillageLumieres {
         return new Table(){
             @Override public String lit(String state){return lit.get(key(state));}
             @Override public String unlit(String state){return unlit.get(key(state));}
+            @Override public boolean glows(String state){return lit(state) instanceof String s && balls.contains(key(s));}
         };
+    }
+    /** Where the light of a ball may stand, best place first, and how many steps away it is enough
+     *  for the other balls: light loses one level a step. */
+    private static final int[][] AROUND={{0,0,1},{0,0,-1},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,2},{0,0,-2},{2,0,0},{-2,0,0},{0,2,0}};
+    private static final int REACH=4;
+    /** Place for the light of this ball. Null if another one is near enough, or if there is no room. */
+    static List<Integer> glow(int x,int y,int z,Collection<List<Integer>> already,Predicate<List<Integer>> free){
+        for(var g:already)if(Math.abs(g.get(0)-x)+Math.abs(g.get(1)-y)+Math.abs(g.get(2)-z)<=REACH)return null;
+        for(var d:AROUND){
+            var at=List.of(x+d[0],y+d[1],z+d[2]);
+            if(free.test(at))return at;
+        }
+        return null;
     }
     /** Tick at which a light is due: they share the duration, all at once when it is 0. */
     static int due(int rank,int count,int duration){return (int)((long)duration*(rank+1)/Math.max(1,count));}
@@ -65,8 +84,9 @@ final class VillageLumieres {
     private static final class Light {
         final int x,y,z;
         final BlockData off,lit;
+        final boolean ball;
         boolean on;
-        Light(int x,int y,int z,BlockData off,BlockData lit,boolean on){this.x=x;this.y=y;this.z=z;this.off=off;this.lit=lit;this.on=on;}
+        Light(int x,int y,int z,BlockData off,BlockData lit,boolean ball,boolean on){this.x=x;this.y=y;this.z=z;this.off=off;this.lit=lit;this.ball=ball;this.on=on;}
         BlockData state(){return on?lit:off;}
     }
     private final Plugin plugin;
@@ -75,6 +95,10 @@ final class VillageLumieres {
     /** During the event nobody may touch the lights, administrators included. */
     private final BooleanSupplier strict;
     private final Consumer<String> log;
+    /** Puts invisible light in these blocks of air until the end of the event. */
+    private final Consumer<List<Block>> shine;
+    /** Where it was put tonight. */
+    private final Set<List<Integer>> glowing=new LinkedHashSet<>();
     private VillageAbri.Zone zone;
     private Location centre;
     private final Map<Long,Light> lights=new LinkedHashMap<>();
@@ -87,8 +111,8 @@ final class VillageLumieres {
     private boolean on,scanning;
     private int clock,scan;
 
-    VillageLumieres(Plugin plugin,World world,Table table,BooleanSupplier strict,Consumer<String> log){
-        this.plugin=plugin;this.world=world;this.table=table;this.strict=strict;this.log=log;
+    VillageLumieres(Plugin plugin,World world,Table table,BooleanSupplier strict,Consumer<String> log,Consumer<List<Block>> shine){
+        this.plugin=plugin;this.world=world;this.table=table;this.strict=strict;this.log=log;this.shine=shine;
     }
     int size(){return lights.size();}
     boolean scanning(){return scanning;}
@@ -149,7 +173,7 @@ final class VillageLumieres {
         if(lights.containsKey(b.getBlockKey()))return true;
         String now=b.getBlockData().getAsString(),off=table.unlit(now),lit=table.lit(now);
         if(off==null || lit==null)return false;
-        var light=new Light(b.getX(),b.getY(),b.getZ(),states.computeIfAbsent(off,Bukkit::createBlockData),states.computeIfAbsent(lit,Bukkit::createBlockData),false);
+        var light=new Light(b.getX(),b.getY(),b.getZ(),states.computeIfAbsent(off,Bukkit::createBlockData),states.computeIfAbsent(lit,Bukkit::createBlockData),table.glows(now),false);
         light.on=b.getBlockData().equals(light.lit);
         lights.put(b.getBlockKey(),light);
         // By day everything is off: a crash during a night leaves nothing lit.
@@ -204,10 +228,25 @@ final class VillageLumieres {
     // ---- Switching -----------------------------------------------------------------------------
     /** Starts again from the whole list, so a change of mind halfway leaves nothing behind. */
     void turn(boolean on,int duration){
-        this.on=on;clock=0;queue.clear();
+        this.on=on;clock=0;queue.clear();glowing.clear();
         var list=new ArrayList<>(lights.values());
         if(centre!=null)list.sort(Comparator.comparingDouble(l->Math.hypot(l.x-centre.getX(),l.z-centre.getZ())));
         for(int i=0;i<list.size();i++)queue.add(Map.entry(due(i,list.size(),duration),list.get(i)));
+    }
+    /** No wall between this light and the ball. Only looked at when it is near enough to matter. */
+    private boolean sees(List<Integer> g,Light l){
+        if(Math.abs(g.get(0)-l.x)+Math.abs(g.get(1)-l.y)+Math.abs(g.get(2)-l.z)>REACH)return false;
+        var from=new Location(world,g.get(0)+.5,g.get(1)+.5,g.get(2)+.5);
+        var way=new org.bukkit.util.Vector(l.x-g.get(0),l.y-g.get(1),l.z-g.get(2));
+        return world.rayTraceBlocks(from,way,way.length(),FluidCollisionMode.NEVER,true)==null;
+    }
+    /** Light around a ball that has just been lit, unless something already does it. */
+    private Block glow(Light l){
+        for(var d:AROUND)if(world.isChunkLoaded(l.x+d[0]>>4,l.z+d[2]>>4) && world.getBlockAt(l.x+d[0],l.y+d[1],l.z+d[2]).getType()==Material.LIGHT)return null;
+        var at=glow(l.x,l.y,l.z,glowing.stream().filter(g->sees(g,l)).toList(),p->world.isChunkLoaded(p.get(0)>>4,p.get(2)>>4) && world.getBlockAt(p.get(0),p.get(1),p.get(2)).getType().isAir());
+        if(at==null)return null;
+        glowing.add(at);
+        return world.getBlockAt(at.get(0),at.get(1),at.get(2));
     }
     void tick(int perTick){
         for(long k:doubtful)if(lights.get(k) instanceof Light l)check(l);
@@ -219,9 +258,11 @@ final class VillageLumieres {
         }
         if(queue.isEmpty())return;
         clock++;
+        var glows=new ArrayList<Block>();
         for(int n=Math.min(perTick,queue.size());n>0 && !queue.isEmpty() && queue.peek().getKey()<=clock;n--){
             var l=queue.poll().getValue();
             var chunk=List.of(l.x>>4,l.z>>4);
+            if(on && l.on && l.ball && world.isChunkLoaded(l.x>>4,l.z>>4) && glow(l) instanceof Block b)glows.add(b); // lit before the bell
             if(l.on==on || missing.contains(chunk) || lights.get(key(l.x,l.y,l.z))!=l)continue;
             if(!world.isChunkLoaded(chunk.get(0),chunk.get(1))){
                 // Asked once, without freezing the server; the light waits at the end of the queue.
@@ -237,7 +278,9 @@ final class VillageLumieres {
             if(lights.get(key(l.x,l.y,l.z))!=l)continue;
             l.on=on;
             world.getBlockAt(l.x,l.y,l.z).setBlockData(l.state(),false);
+            if(on && l.ball && glow(l) instanceof Block b)glows.add(b);
         }
+        if(!glows.isEmpty())shine.accept(glows);
         if(queue.isEmpty()){
             for(var c:asked)world.removePluginChunkTicket(c.get(0),c.get(1),plugin);
             asked.clear();
