@@ -58,6 +58,8 @@ final class VillageRepas {
     private final java.util.function.Predicate<Location> shelter;
     /** Stoves of the houses, listed one by one. */
     private Set<Block> houses=Set.of();
+    /** Cakes of the map, listed one by one. */
+    private Set<Block> known=Set.of();
     /** Portions already eaten at this tier. A cake has its own, a stall shares them between its blocks of the same food. */
     private final Map<String,Integer> eaten=new HashMap<>();
     private final Map<Block,Cake> cakes=new HashMap<>();
@@ -104,6 +106,28 @@ final class VillageRepas {
             if((b.getType()==Material.CAKE || b.getType().isAir() && emptied.contains(b)) && whole.isSupported(b))b.setBlockData(whole,false);
         });
         eaten.clear();emptied.clear();
+        wholeCakes();
+    }
+    /** The cakes of the map are whole, whatever happened to them. Another block put there is left alone. */
+    void wholeCakes(){
+        var whole=Material.CAKE.createBlockData();
+        for(var b:known){
+            if(!b.getType().isAir() && b.getType()!=Material.CAKE || b.getBlockData().equals(whole) || !whole.isSupported(b))continue;
+            b.setBlockData(whole,false);
+        }
+    }
+    /** What the players eat, its signs, and the blocks that hold them: nobody breaks them by hand. */
+    boolean guards(Block b){
+        var food=Food.of(b.getType());
+        if(food!=null && (food==Food.GATEAU?known.contains(b):stock(b,food)!=null))return true;
+        var above=b.getRelative(0,1,0);
+        if(known.contains(above) && above.getType()==Material.CAKE)return true;
+        for(var l:labels){
+            var data=l.sign.getBlockData();
+            if(data instanceof org.bukkit.block.data.type.WallSign w){if(b.equals(l.sign) || b.equals(l.sign.getRelative(w.getFacing().getOppositeFace())))return true;}
+            else if(data instanceof org.bukkit.block.data.type.Sign && (b.equals(l.sign) || b.equals(l.sign.getRelative(0,-1,0))))return true;
+        }
+        return false;
     }
     /** End of the event. The cakes are in the notebook of the village, which puts them back. */
     void clear(){
@@ -135,15 +159,18 @@ final class VillageRepas {
             }catch(NumberFormatException e){plugin.getLogger().warning("Panneau d'aliment illisible : « "+line+" » (attendu : aliment x y z)");}
         }
         labels=list;
-        var stoves=new HashSet<Block>();
-        for(var line:plugin.getConfig().getStringList("village.repas.maisons")){
+        houses=places("maisons");known=places("gateaux");
+    }
+    private Set<Block> places(String key){
+        var list=new LinkedHashSet<Block>();
+        for(var line:plugin.getConfig().getStringList("village.repas."+key)){
             var part=line.trim().split("\\s+");
             try{
                 if(part.length!=3)throw new NumberFormatException();
-                stoves.add(world.getBlockAt(Integer.parseInt(part[0]),Integer.parseInt(part[1]),Integer.parseInt(part[2])));
-            }catch(NumberFormatException e){plugin.getLogger().warning("Aliment de maison illisible : « "+line+" » (attendu : x y z)");}
+                list.add(world.getBlockAt(Integer.parseInt(part[0]),Integer.parseInt(part[1]),Integer.parseInt(part[2])));
+            }catch(NumberFormatException e){plugin.getLogger().warning("Aliment illisible dans « "+key+" » : « "+line+" » (attendu : x y z)");}
         }
-        houses=stoves;
+        return list;
     }
     private Block nearest(Label l){
         Block best=null;

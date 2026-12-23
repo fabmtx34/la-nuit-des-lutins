@@ -81,6 +81,7 @@ final class Village implements Listener {
         reload();
         // Whatever a crash left broken.
         decor.repair(exit);
+        meals.wholeCakes();
         String missing=problem();
         plugin.getLogger().info("Event du village actif sur "+world.getName()+(missing==null?".":". À compléter : "+missing));
     }
@@ -253,6 +254,7 @@ final class Village implements Listener {
         int seconds=number("compte-a-rebours",45,5,600);
         clock.ring(seconds);rungAt=Bukkit.getCurrentTick();
         served=plugin.tier();
+        meals.wholeCakes();
         firstWave=true;waveBefore=false;alone=0;
         hourBefore=world.getTime();
         lights.turn(true,seconds*20);
@@ -352,6 +354,7 @@ final class Village implements Listener {
         lying.clear();down.clear();falls.clear();wishes.clear();
         meals.clear();
         decor.repair(exit);
+        meals.wholeCakes();
         plugin.getLogger().info("Event du village terminé : "+reason);
     }
     /** Server stop: everyone gets everything back before the game saves the players. */
@@ -761,6 +764,9 @@ final class Village implements Listener {
             }
         }
         if(e.getAction()==Action.RIGHT_CLICK_BLOCK && participants.containsKey(p.getUniqueId()) && !down(p) && meals.click(p,b,e))return;
+        // Cakes are only eaten through the meals of the event, and a cauldron keeps its water, even for an administrator.
+        if(e.getAction()==Action.RIGHT_CLICK_BLOCK && (b.getType()==Material.CAKE || b.getType()==Material.WATER_CAULDRON && meals.guards(b)))
+            e.setUseInteractedBlock(Event.Result.DENY);
         // Chests, shelves, pots...: nothing of the event may be stored, nothing may be taken. Doors stay usable.
         if(in(p) && e.getAction()==Action.RIGHT_CLICK_BLOCK && b.getType().isInteractable() && !opens(b.getType()))
             e.setUseInteractedBlock(Event.Result.DENY);
@@ -780,6 +786,12 @@ final class Village implements Listener {
         if(e.getBlock().getWorld()!=world)return;
         lights.doubt(e.getBlock());
         if(e.getSourceBlock()!=e.getBlock())lights.doubt(e.getSourceBlock());
+    }
+    /** Food of the event and its signs: they are changed in the map, not by hand. */
+    @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true) public void keepFood(org.bukkit.event.block.BlockBreakEvent e){
+        if(e.getBlock().getWorld()!=world || !meals.guards(e.getBlock()))return;
+        e.setCancelled(true);
+        if(plugin.admin(e.getPlayer()))e.getPlayer().sendMessage(Component.text("Protégé : à changer dans l'éditeur.",GOLD));
     }
     /** An administrator may have placed or removed a light, whatever the way. */
     @EventHandler(priority=EventPriority.MONITOR) public void placed(PlayerInteractEvent e){

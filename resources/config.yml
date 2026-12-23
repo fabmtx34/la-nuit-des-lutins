@@ -97,6 +97,9 @@ village:
     # Panneaux de la carte où le plugin écrit ce que rend l'aliment et ce qui reste, une ligne par panneau : aliment x y z
     # (gateau, boulangerie, marrons, plat, boissons ou courges). L'aliment le plus proche, à 5 blocs au plus, est le sien.
     panneaux: []
+    # Gâteaux de la carte, une ligne chacun : x y z. Remis entiers au démarrage, au départ de l'event, à chaque tier et à la
+    # fin. Comme les autres aliments, leurs panneaux et leurs supports, personne ne peut les casser à la main.
+    gateaux: []
     # Fours, fumoirs et chaudrons d'eau des maisons où l'on peut aussi manger, une ligne chacun : x y z. Jamais dans l'atelier.
     maisons: []
     maisons-parts: 2
