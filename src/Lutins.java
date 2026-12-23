@@ -191,15 +191,23 @@ public final class Lutins extends JavaPlugin implements Listener {
     // ---- Village event: everything the plugin lends to src/Village.java --------------------------------
     private void startVillage(){
         boolean on=getConfig().getBoolean("village.actif",false);
+        if(!on && VillageDecor.pending(this))new VillageDecor(this,world,b->false,Lutins::fragile,this::admin,()->false).repair(null);
         if(!on && !new File(getDataFolder(),"village/affaires").isDirectory())return;
         villageBelongings=new VillageAffaires(this,p->village!=null && village.takesPart(p));
         if(!on && !villageBelongings.anyOwed()){villageBelongings=null;return;}
         Bukkit.getPluginManager().registerEvents(villageBelongings,this);
         Bukkit.getScheduler().runTaskTimer(this,villageBelongings::second,20,20);
         if(!on){getLogger().warning("Event du village désactivé, mais des affaires restent à rendre : elles le seront à la connexion des joueurs.");return;}
-        village=new Village(this,world,villageBelongings);
+        village=new Village(this,world,villageBelongings,villageLights());
         Bukkit.getPluginManager().registerEvents(village,this);
         Bukkit.getScheduler().runTaskTimer(this,village::tick,1,1);
+    }
+    /** Which blocks are lights: village/lumieres.json, until the table of the pack is plugged in here. */
+    private VillageLumieres.Table villageLights(){
+        var file=new File(getDataFolder(),"village/lumieres.json");
+        if(!file.isFile())return VillageLumieres.NONE;
+        try(var in=new InputStreamReader(new FileInputStream(file),java.nio.charset.StandardCharsets.UTF_8)){return VillageLumieres.read(in);}
+        catch(IOException | RuntimeException e){getLogger().warning("Table des lumières illisible : "+e);return VillageLumieres.NONE;}
     }
     /** Why the waves cannot start, or null. */
     String cannotStart(){
@@ -1035,7 +1043,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         UUID id=e.getUniqueId();
         specials.remove(id);lastThrow.remove(id);
     }
-    private static boolean fragile(Material m){
+    static boolean fragile(Material m){
         if(m.isAir() || !m.isBlock())return false;
         if(Tag.PLANKS.isTagged(m) || Tag.LOGS.isTagged(m) || Tag.WOODEN_DOORS.isTagged(m) || Tag.WOODEN_TRAPDOORS.isTagged(m)
             || Tag.WOODEN_FENCES.isTagged(m) || Tag.FENCE_GATES.isTagged(m) || Tag.WOOL.isTagged(m) || Tag.WOODEN_SLABS.isTagged(m)
@@ -1047,7 +1055,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         for(int x=-radius;x<=radius;x++)for(int y=-radius;y<=radius;y++)for(int z=-radius;z<=radius;z++){
             if(x*x+y*y+z*z>radius*radius+1)continue;
             var block=center.getBlock().getRelative(x,y,z);
-            if(village!=null && village.keeps(block))continue;
+            if(village!=null && village.guards(block)){village.smash(block);continue;}
             if(fragile(block.getType()))block.breakNaturally();
         }
     }
@@ -1189,9 +1197,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         var front=m.getLocation().add(dir.normalize().multiply(.9)).getBlock();
         for(int dy=0;dy<3;dy++){
             var block=front.getRelative(0,dy,0);
-            if(village!=null && village.keeps(block))continue;
-            if(!fragile(block.getType()))continue;
-            block.breakNaturally();
+            boolean guarded=village!=null && village.guards(block);
+            if(guarded?!village.smash(block):!fragile(block.getType()))continue;
+            if(!guarded)block.breakNaturally();
             block.getWorld().playSound(block.getLocation(),Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR,.8f,1f);
             return;
         }
@@ -1561,7 +1569,7 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(e instanceof Player p)return p.getGameMode()==GameMode.SURVIVAL || p.getGameMode()==GameMode.ADVENTURE;
         return banc!=null && banc.bot(e);
     }
-    private boolean admin(Player p){
+    boolean admin(Player p){
         return p.hasPermission("lutins.admin") || getConfig().getStringList("administrateurs").contains(p.getUniqueId().toString());
     }
     private void persist(){

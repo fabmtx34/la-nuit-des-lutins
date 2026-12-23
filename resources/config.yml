@@ -46,8 +46,14 @@ village:
   # L'event finit après le dernier boss. true : après chaque boss. Sans joueur, il finit après ce nombre de secondes.
   fin-apres-boss: false
   fin-sans-joueur: 60
-  # Les lutins ne cassent aucun bloc du monde. L'atelier est protégé dans tous les cas.
-  decor-protege: true
+  # Dans ce monde, les joueurs ne posent et ne cassent rien ; les administrateurs construisent hors event.
+  # Pendant l'event, les lutins cassent les portes, trappes et portillons en bois, et les blocs fragiles des étals :
+  # une zone par ligne, deux coins « x y z x y z ». Liste vide : seulement les portes. Tout est remis en état à la fin.
+  etals: []
+  # Zone où chercher les lumières (deux coins). Vide : 96 blocs autour de l'arrivée.
+  zone:
+    coin1: ''
+    coin2: ''
   # false : la faim ne baisse pas pendant l'event.
   faim: false
   # Zone sûre (deux coins), arrivée et réapparition à l'intérieur, sortie devant la porte.
@@ -74,7 +80,7 @@ village:
     masse-palier: 4
     fleches: 32
     incassable: true
-  # Lumières de village/lumieres.yml changées à chaque tick (20 par seconde).
+  # Lumières du village allumées ou éteintes à chaque tick (20 par seconde).
   lumieres-par-tick: 64
   # Jours pendant lesquels une copie des affaires déjà rendues est gardée.
   copies-jours: 30

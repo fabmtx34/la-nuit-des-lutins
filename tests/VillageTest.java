@@ -83,18 +83,22 @@ public class VillageTest {
         c.take(EPEE,0);
         assert c.melee.size()==2;
     }
+    private static final String TABLE="""
+        {"version":2,"pieces":[
+         {"nom":"a","eteint":"minecraft:tripwire[attached=false,disarmed=true,north=true,powered=false]","allume":"minecraft:tripwire[attached=false,disarmed=true,north=true,powered=true]"},
+         {"nom":"b","eteint":"minecraft:tripwire[attached=true,disarmed=true,north=true,powered=false]","allume":"minecraft:tripwire[attached=true,disarmed=true,north=true,powered=true]",
+          "autres_etats":{"eteint":["minecraft:tripwire[attached=true,disarmed=true,north=false,powered=false]"],"allume":["minecraft:tripwire[attached=true,disarmed=true,north=false,powered=true]"]}}]}""";
     private static void lights(){
-        var l=VillageLumieres.Light.parse(" -90 75 -361 | 3 | minecraft:stone | minecraft:sea_lantern ");
-        assert l.x()==-90 && l.z()==-361 && l.step()==3 && l.off().equals("minecraft:stone") && l.on().equals("minecraft:sea_lantern");
-        for(var bad:List.of("","1 2 | 1 | a | b","1 2 3 | x | a | b","1 2 3 | 1 | a")){
-            boolean refused=false;
-            try{VillageLumieres.Light.parse(bad);}catch(IllegalArgumentException e){refused=true;}
-            assert refused:bad;
-        }
-        var tree=new VillageLumieres.Light(0,0,0,9,"a","b");
-        var plan=VillageLumieres.schedule(List.of(tree,l),900);
-        assert plan.get(0).getValue()==l && plan.get(0).getKey()==450 && plan.get(1).getValue()==tree && plan.get(1).getKey()==900;
-        assert VillageLumieres.schedule(List.of(tree,l),0).stream().allMatch(e->e.getKey()==0);
-        assert VillageLumieres.schedule(List.of(),900).isEmpty();
+        var t=VillageLumieres.read(new java.io.StringReader(TABLE));
+        // Any order of the properties, both states of the pair, the other rotation.
+        assert t.lit("tripwire[powered=false,north=true,disarmed=true,attached=false]").endsWith("north=true,powered=true]");
+        assert t.unlit("minecraft:tripwire[attached=false,disarmed=true,north=true,powered=true]").endsWith("north=true,powered=false]");
+        assert t.lit("minecraft:tripwire[attached=true,disarmed=true,north=false,powered=false]").contains("north=false,powered=true");
+        // A real string is never a light.
+        assert t.lit("minecraft:tripwire[attached=false,disarmed=false,north=true,powered=false]")==null && t.unlit("minecraft:stone")==null;
+        boolean refused=false;
+        try{VillageLumieres.read(new java.io.StringReader("{\"pieces\":[{\"eteint\":\"a\",\"allume\":\"b\"},{\"eteint\":\"a\",\"allume\":\"c\"}]}"));}catch(RuntimeException e){refused=true;}
+        assert refused;
+        assert VillageLumieres.due(0,2,900)==450 && VillageLumieres.due(1,2,900)==900 && VillageLumieres.due(3,9,0)==0;
     }
 }

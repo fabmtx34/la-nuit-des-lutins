@@ -40,6 +40,7 @@ final class Village implements Listener {
     final VillageAffaires belongings;
     private final VillageHorloge clock=new VillageHorloge();
     private final VillageLumieres lights;
+    private final VillageDecor decor;
     private final Map<UUID,Participant> participants=new HashMap<>();
     /** Items lying around at the bell: they must still be there at the end. */
     private final Set<UUID> lying=new HashSet<>();
@@ -51,13 +52,16 @@ final class Village implements Listener {
     private Location arrival,exit;
     private Set<List<Integer>> gifts=Set.of();
 
-    Village(Lutins plugin,World world,VillageAffaires belongings){
+    Village(Lutins plugin,World world,VillageAffaires belongings,VillageLumieres.Table table){
         this.plugin=plugin;this.world=world;this.belongings=belongings;
-        lights=new VillageLumieres(plugin,world,plugin.getLogger()::warning);
+        lights=new VillageLumieres(plugin,world,table,clock::running,plugin.getLogger()::info);
+        decor=new VillageDecor(plugin,world,this::kept,Lutins::fragile,plugin::admin,clock::running);
+        Bukkit.getPluginManager().registerEvents(decor,plugin);
         reload();
-        lights.turn(false,0);
+        // Whatever a crash left broken.
+        decor.repair(exit);
         String missing=problem();
-        plugin.getLogger().info("Event du village actif sur "+world.getName()+", "+lights.size()+" lumière(s)"+(missing==null?".":". À compléter : "+missing));
+        plugin.getLogger().info("Event du village actif sur "+world.getName()+(missing==null?".":". À compléter : "+missing));
     }
 
     // ---- Settings ----------------------------------------------------------------------------
@@ -82,6 +86,15 @@ final class Village implements Listener {
         var b=numbers(plugin.getConfig().getString("village."+key+".coin2"));
         return a==null?null:b==null?VillageAbri.Zone.of(a[0],a[1],a[2],a[0],a[1],a[2]):VillageAbri.Zone.of(a[0],a[1],a[2],b[0],b[1],b[2]);
     }
+    /** "x y z x y z": two corners. Null if wrong. */
+    private VillageAbri.Zone area(String text){
+        try{
+            double[] n=Arrays.stream(text.trim().split("[\\s,]+")).mapToDouble(Double::parseDouble).toArray();
+            if(n.length==6)return VillageAbri.Zone.of(n[0],n[1],n[2],n[3],n[4],n[5]);
+        }catch(NumberFormatException ignored){}
+        plugin.getLogger().warning("Zone d'étal illisible : « "+text+" » (attendu : x y z x y z)");
+        return null;
+    }
     void reload(){
         zone=plugin.getConfig().getString("village.atelier.coin2","").isBlank()?null:box("atelier");
         bell=box("cloche");arrival=place("atelier.arrivee");exit=place("atelier.sortie");
@@ -91,8 +104,12 @@ final class Village implements Listener {
             if(n!=null)list.add(List.of((int)Math.floor(n[0]),(int)Math.floor(n[1]),(int)Math.floor(n[2])));
         }
         gifts=list;
-        var file=new File(new File(plugin.getDataFolder(),"village"),"lumieres.yml");
-        lights.load(file.isFile()?YamlConfiguration.loadConfiguration(file).getStringList("lumieres"):List.of());
+        var stalls=new ArrayList<VillageAbri.Zone>();
+        for(var line:plugin.getConfig().getStringList("village.etals"))if(area(line) instanceof VillageAbri.Zone stall)stalls.add(stall);
+        decor.stalls(stalls);
+        var area=box("zone");
+        if(area==null && arrival!=null)area=VillageAbri.Zone.of(arrival.getX()-96,world.getMinHeight(),arrival.getZ()-96,arrival.getX()+96,world.getMaxHeight(),arrival.getZ()+96);
+        lights.find(area,bell==null?arrival:new Location(world,bell.x1(),bell.y1(),bell.z1()));
         belongings.purge(number("copies-jours",30,1,3650));
     }
     /** What prevents the event from starting, or null. */
@@ -116,8 +133,11 @@ final class Village implements Listener {
         var who=participants.get(p.getUniqueId());
         return who==null || clock.phase()!=VillageHorloge.Phase.VAGUES || inWorkshop(p.getLocation()) || Bukkit.getCurrentTick()<who.safeUntil;
     }
-    /** Blocks the elves may not break. */
-    boolean keeps(Block b){return b.getWorld()==world && (yes("decor-protege",true) || inWorkshop(b.getLocation()));}
+    /** In the village the elves break blocks through smash only: nothing falls, everything comes back. */
+    boolean guards(Block b){return b.getWorld()==world;}
+    boolean smash(Block b){return decor.smash(b);}
+    /** Never broken, whatever the settings. */
+    private boolean kept(Block b){return inWorkshop(b.getLocation()) || isBell(b) || isGift(b) || giftBlock(b.getType()) || lights.looksLike(b);}
     /** No elf appears in the workshop or against its walls. */
     boolean noSpawn(Location at){return zone!=null && at.getWorld()==world && zone.contains(at.getX(),at.getY(),at.getZ(),2);}
     /** A wave has been won. The last boss, or each boss if asked, ends the event. */
@@ -214,6 +234,7 @@ final class Village implements Listener {
         }
         for(var id:lying)if(Bukkit.getEntity(id) instanceof Item item)item.setUnlimitedLifetime(false);
         lying.clear();
+        decor.repair(exit);
         plugin.getLogger().info("Event du village terminé : "+reason);
     }
     /** Server stop: everyone gets everything back before the game saves the players. */
@@ -222,6 +243,7 @@ final class Village implements Listener {
             var p=Bukkit.getPlayer(id);
             if(p!=null)leave(p,true);
         }
+        if(clock.running())decor.repair(exit);
     }
     void tick(){
         ticks++;
@@ -434,13 +456,11 @@ final class Village implements Listener {
     private boolean isBell(Block b){
         return bell==null?b.getType()==Material.BELL:bell.contains(b.getX(),b.getY(),b.getZ());
     }
+    private static boolean giftBlock(Material m){return m==Material.RED_MUSHROOM_BLOCK || m==Material.BROWN_MUSHROOM_BLOCK || m==Material.MUSHROOM_STEM;}
     /** A listed block, or without a list any gift block of the pack (mushroom block) in the workshop. */
     private boolean isGift(Block b){
         if(!gifts.isEmpty())return gifts.contains(List.of(b.getX(),b.getY(),b.getZ()));
-        return inWorkshop(b.getLocation()) && switch(b.getType()){
-            case RED_MUSHROOM_BLOCK,BROWN_MUSHROOM_BLOCK,MUSHROOM_STEM -> true;
-            default -> false;
-        };
+        return inWorkshop(b.getLocation()) && giftBlock(b.getType());
     }
     @EventHandler(priority=EventPriority.LOW)
     public void interact(PlayerInteractEvent e){
@@ -464,6 +484,26 @@ final class Village implements Listener {
     }
     private static boolean opens(Material m){
         return Tag.DOORS.isTagged(m) || Tag.TRAPDOORS.isTagged(m) || Tag.FENCE_GATES.isTagged(m) || Tag.BUTTONS.isTagged(m) || m==Material.LEVER || m==Material.BELL;
+    }
+
+    // ---- Lights: strings that are not strings ---------------------------------------------------
+    @EventHandler(ignoreCancelled=true) public void through(io.papermc.paper.event.entity.EntityInsideBlockEvent e){if(lights.looksLike(e.getBlock()))e.setCancelled(true);}
+    @EventHandler(ignoreCancelled=true) public void flood(org.bukkit.event.block.BlockFromToEvent e){if(lights.looksLike(e.getToBlock()))e.setCancelled(true);}
+    @EventHandler(ignoreCancelled=true) public void push(org.bukkit.event.block.BlockPistonExtendEvent e){
+        if(lights.looksLike(e.getBlock().getRelative(e.getDirection())))e.setCancelled(true);
+        for(var b:e.getBlocks())if(lights.looksLike(b.getRelative(e.getDirection())))e.setCancelled(true);
+    }
+    @EventHandler(ignoreCancelled=true) public void physics(org.bukkit.event.block.BlockPhysicsEvent e){
+        if(e.getBlock().getWorld()!=world)return;
+        lights.doubt(e.getBlock());
+        if(e.getSourceBlock()!=e.getBlock())lights.doubt(e.getSourceBlock());
+    }
+    /** An administrator may have placed or removed a light, whatever the way. */
+    @EventHandler(priority=EventPriority.MONITOR) public void placed(PlayerInteractEvent e){
+        if(e.getClickedBlock() instanceof Block b && b.getWorld()==world && !clock.running() && plugin.admin(e.getPlayer()))lights.changed(b);
+    }
+    @EventHandler(priority=EventPriority.MONITOR) public void removed(org.bukkit.event.block.BlockBreakEvent e){
+        if(e.getBlock().getWorld()==world && !clock.running())lights.changed(e.getBlock());
     }
 
     // ---- Death, arrivals, departures -----------------------------------------------------------
@@ -599,7 +639,7 @@ final class Village implements Listener {
                     case COMPTE -> "nuit dans "+clock.remainingSeconds()+" s";
                     case VAGUES -> "vagues en cours";
                     case AUBE -> "le jour se lève";
-                }+", "+participants.size()+" participant(s), "+lights.size()+" lumière(s)."+(missing==null?"":" Il manque "+missing+"."));
+                }+", "+participants.size()+" participant(s), "+lights.size()+" lumière(s)"+(lights.scanning()?" (recherche en cours)":"")+", "+decor.broken()+" bloc(s) à remettre."+(missing==null?"":" Il manque "+missing+"."));
             }
             case "lancer" -> {
                 String missing=problem(),wait=plugin.cannotStart();
