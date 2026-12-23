@@ -148,6 +148,7 @@ public final class Lutins extends JavaPlugin implements Listener {
     HttpServer http;
     /** Automated test bench in a separate flat world (src/Banc.java). */
     Banc banc;
+    private DecoJeu deco;
     private String url;
     private byte[] hash;
     private final UUID packId=UUID.fromString("33c37ca5-e132-4c64-b180-46108b795444");
@@ -166,6 +167,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         // The bench dashboard is served from the start; its world is only created by a campaign.
         banc=new Banc(this);
         Bukkit.getPluginManager().registerEvents(this,this);
+        // Décors de Noël posés par les administrateurs (/lutins blocs).
+        deco=new DecoJeu(this,this::admin);
+        Bukkit.getPluginManager().registerEvents(deco,this);
         waveKey=new NamespacedKey(this,"wave");
         damageKey=new NamespacedKey(this,"degats");
         giftKey=new NamespacedKey(this,"cadeau");
@@ -419,9 +423,11 @@ public final class Lutins extends JavaPlugin implements Listener {
         var choices=new ArrayList<String>();
         if(args.length==1 && sender instanceof Player p){
             choices.add("help");choices.add("noel");choices.add("hub");
-            if(admin(p)){choices.add("hud");choices.add("arrivee");}
+            if(admin(p)){choices.add("hud");choices.add("arrivee");choices.add("blocs");}
         }else if(args.length==2 && args[0].equalsIgnoreCase("hud") && sender instanceof Player p && admin(p)){
             choices.add("on");choices.add("off");
+        }else if(args.length==2 && args[0].equalsIgnoreCase("blocs") && sender instanceof Player p && admin(p)){
+            choices.addAll(deco.completer(args));
         }else if(args.length==2 && args[0].equalsIgnoreCase("banc")){
             choices.addAll(Banc.COMMANDS);
         }
@@ -481,6 +487,7 @@ public final class Lutins extends JavaPlugin implements Listener {
             else sender.sendMessage("Accès réservé aux administrateurs des lutins.");
             return true;
         }
+        if(args[0].equalsIgnoreCase("blocs")){deco.commande(sender,args);return true;}
         if(args[0].equalsIgnoreCase("banc")){
             if(sender instanceof Player player && !admin(player)){sender.sendMessage("Accès réservé aux administrateurs des lutins.");return true;}
             if(banc==null)banc=new Banc(this);
