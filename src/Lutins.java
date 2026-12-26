@@ -756,6 +756,16 @@ public final class Lutins extends JavaPlugin implements Listener {
         var instance=e.getAttribute(a);
         if(instance!=null)instance.setBaseValue(value);
     }
+    /**
+     * Full health of an elf, within the maximum of the server (spigot.yml, 1024 by default): asking for more
+     * is refused with an exception, which used to stop the wave. The base keeps the wanted value, so that
+     * {@link #scaleBoss} still reduces a boss from its real total.
+     */
+    private static void healthUpTo(LivingEntity e,double hp){
+        var max=e.getAttribute(Attribute.MAX_HEALTH);
+        if(max!=null)max.setBaseValue(hp);
+        e.setHealth(max==null?hp:Math.min(hp,max.getValue()));
+    }
     private ItemStack prop(Material type,String model){
         var stack=new ItemStack(type);
         var meta=stack.getItemMeta();
@@ -791,8 +801,8 @@ public final class Lutins extends JavaPlugin implements Listener {
         if(m instanceof Snowman snow)snow.setDerp(false);
         double hp=Math.max(1,baseHp(r)*hpFactor),damage=Math.max(0,baseDamage(r)*damageFactor);
         attribute(m,Attribute.SCALE,r.scale);
-        attribute(m,Attribute.MAX_HEALTH,hp);m.setHealth(hp);
-        healthBar(m,r,hp);
+        healthUpTo(m,hp);
+        healthBar(m,r,m.getHealth());
         attribute(m,Attribute.MOVEMENT_SPEED,r.speed);
         attribute(m,Attribute.ATTACK_DAMAGE,damage);
         attribute(m,Attribute.FOLLOW_RANGE,48);
@@ -1630,7 +1640,9 @@ public final class Lutins extends JavaPlugin implements Listener {
         var max=leader.getAttribute(Attribute.MAX_HEALTH);
         if(max!=null){
             double hp=Math.max(1,max.getBaseValue()*health);
-            max.setBaseValue(hp);leader.setHealth(hp);
+            healthUpTo(leader,hp);
+            if(hp>leader.getHealth())getLogger().warning("Boss "+role(leader).label+" : "+decimal(hp)+" PV voulus, ramenés à "+decimal(leader.getHealth())
+                +", le maximum du serveur (settings.attribute.maxHealth.max dans spigot.yml).");
         }
         var attack=leader.getAttribute(Attribute.ATTACK_DAMAGE);
         if(attack!=null)attack.setBaseValue(attack.getBaseValue()*damage);
